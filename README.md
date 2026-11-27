@@ -1,6 +1,6 @@
 # Feuille de Dagda
 
-Feuille de personnage interactive pour *La Saga de Dagda* : création du personnage, constantes (PV, Chance, Dextérité, Boulons), lancers de dés avec dépense de Chance, combats, sac et sauvegardes.
+Feuille de personnage interactive pour [*La Saga de Dagda*](https://www.lasagadedagda.fr/), la série de livres dont vous êtes le héros : création du personnage, constantes (PV, Chance, Dextérité, Boulons), lancers de dés avec dépense de Chance, combats, sac et sauvegardes.
 
 C'est un site statique d'un seul fichier, sans dépendance externe : les polices sont dans `fonts/`.
 
