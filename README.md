@@ -14,7 +14,13 @@ python3 -m http.server 8000
 
 puis ouvrir <http://localhost:8000>.
 
-La fiche est enregistrée dans le navigateur (`localStorage`). Pour la sauvegarder ou la passer sur un autre appareil, utiliser **Sac → Données → Exporter la fiche (.json)**, puis **Importer une fiche…** de l'autre côté.
+La fiche est enregistrée dans le navigateur (`localStorage`). Pour la sauvegarder ou la passer sur un autre appareil, utiliser **Exporter** (en haut de la page, ou **Sac → Données**), puis **Importer une fiche…** de l'autre côté. L'import demande confirmation et garde la fiche remplacée en copie de secours.
+
+**Annuler** (ou Ctrl+Z) revient sur les dernières actions.
+
+Le site est une application installable (PWA) : une fois installé sur l'écran d'accueil, il fonctionne sans réseau. Le service worker (`sw.js`) met les fichiers en cache ; **changer `VERSION` dans `sw.js` à chaque mise à jour** des fichiers servis, pour que les appareils récupèrent la nouvelle version.
+
+Les pistes d'évolution sont dans [ROADMAP.md](ROADMAP.md).
 
 ## Avertissement
 

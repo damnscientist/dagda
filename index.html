@@ -5,6 +5,17 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Feuille de Dagda</title>
 <meta name="color-scheme" content="light dark">
+<meta name="description" content="Feuille de personnage interactive (non officielle) pour La Saga de Dagda.">
+<meta name="theme-color" content="#e4e7ec" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c1127" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Dagda">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="stylesheet" href="fonts/fonts.css">
 <style>
 /* Mise en page : constantes collantes en haut (PV, Chance, Dextérité, Boulons), puis quatre volets
@@ -64,8 +75,13 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .top>div{min-width:0}
 h1.logo{font-family:var(--font-display);font-weight:400;font-size:clamp(20px,6.2vw,34px);line-height:1.05;margin:0;letter-spacing:.01em;text-wrap:balance}
 .sub{margin:6px 0 0;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
-.status{font:inherit;font-size:12px;color:var(--muted);white-space:nowrap;padding:6px 0;background:none;border:0;cursor:default}
-.status.push{color:var(--warn);font-weight:600;cursor:pointer;text-decoration:underline}
+.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-bottom:4px}
+.status{flex:1 1 140px;min-width:0;font-size:12px;color:var(--muted)}
+.status.warn{color:var(--warn);font-weight:600}
+.btn.tool{min-height:36px;padding:0 10px;font-size:12.5px;box-shadow:none}
+.notice{border:2px solid var(--warn);border-radius:6px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.notice.ok{border-color:var(--line)}
+.notice p{margin:0}
 
 .term{font-family:var(--font-term);font-weight:700;text-transform:uppercase;letter-spacing:.04em;font-size:11px}
 .small{font-size:12.5px;color:var(--muted);line-height:1.45}
@@ -218,8 +234,12 @@ details.fix[open] summary{margin-bottom:10px}
       <h1 class="logo">Feuille de Dagda</h1>
       <p class="sub" id="head-sub"></p>
     </div>
-    <button class="status" id="status" data-a="sync" type="button"></button>
   </header>
+  <div class="toolbar">
+    <span class="status" id="status" role="status"></span>
+    <button class="btn tool" id="undo-btn" data-a="undo" type="button" disabled title="Annuler la dernière action (Ctrl+Z)">↶ Annuler</button>
+    <button class="btn tool" data-a="export" type="button" title="Exporter la fiche en .json">⤓ Exporter</button>
+  </div>
 
   <section class="vitals" id="vitals" aria-label="Constantes du personnage">
     <div class="vt" id="vt-pv">
@@ -406,17 +426,88 @@ try{var j=localStorage.getItem(KEY);if(j){adopt(JSON.parse(j));if(S.created)ui.l
 /* Version auto-hébergée : la fiche vit dans le stockage du navigateur (localStorage).
    Pour passer d'un appareil à l'autre, on exporte et on importe un fichier .json. */
 var DEVICE=uid(),tmr=null,storeOk=true;
-function setStatus(){
-  var el=$('#status');
-  el.textContent=storeOk?'Enregistré sur cet appareil':'Enregistrement impossible dans ce navigateur';
-  el.classList.toggle('push',!storeOk);
+var KEY_META=KEY+'-meta',KEY_BACKUP=KEY+'-secours';
+function lsGet(k){try{var v=localStorage.getItem(k);return v?JSON.parse(v):null}catch(e){return null}}
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
+var META=lsGet(KEY_META)||{};
+function ago(t){
+  var d=Math.floor((Date.now()-t)/864e5);
+  return d<=0?'aujourd’hui':d===1?'hier':'il y a '+d+' jours';
 }
-function cacheLocal(){try{localStorage.setItem(KEY,JSON.stringify(S));storeOk=true}catch(e){storeOk=false}setStatus()}
+function exportStale(){return S.created&&(!META.lastExport||Date.now()-META.lastExport>7*864e5)}
+function setStatus(){
+  var el=$('#status'),t,warn=false;
+  if(!storeOk){t='Enregistrement impossible dans ce navigateur : exportez la fiche';warn=true}
+  else if(!S.created)t='Enregistré sur cet appareil';
+  else if(!META.lastExport){t='Enregistré sur cet appareil · jamais exporté';warn=true}
+  else{t='Enregistré · exporté '+ago(META.lastExport);warn=exportStale()}
+  el.textContent=t;el.classList.toggle('warn',warn);
+  var u=$('#undo-btn');if(u)u.disabled=!UNDO.length;
+}
+function cacheLocal(){storeOk=lsSet(KEY,S);setStatus()}
+
+/* ---------- Annuler ---------- */
+/* Chaque enregistrement empile l'état précédent. Les frappes rapprochées dans un même champ
+   ne font qu'une étape. La pile vit en mémoire : elle repart à zéro au rechargement. */
+var UNDO=[],UNDO_MAX=40,curLabel=null,lastGroup=null,lastPushAt=0;
+function snap(){return JSON.stringify(S,function(k,v){return (this===S&&(k==='updatedAt'||k==='dev'))?undefined:v})}
+var lastJSON=snap();
 function save(){
+  var cur=snap();
+  if(cur!==lastJSON){
+    var now=Date.now(),g=curLabel&&curLabel.group;
+    if(!(g&&g===lastGroup&&now-lastPushAt<2500)){
+      UNDO.push({json:lastJSON,label:(curLabel&&curLabel.text)||'dernière modification'});
+      if(UNDO.length>UNDO_MAX)UNDO.shift();
+    }
+    lastGroup=g||null;lastPushAt=now;lastJSON=cur;
+  }
   S.updatedAt=Date.now();S.dev=DEVICE;
   clearTimeout(tmr);tmr=setTimeout(function(){tmr=null;cacheLocal()},150);
+  setStatus();
 }
-function flush(){if(tmr){clearTimeout(tmr);tmr=null}cacheLocal()}
+/* N'écrit que s'il reste un enregistrement en attente : ne jamais écraser ce qu'un autre onglet a écrit. */
+function flush(){if(tmr){clearTimeout(tmr);tmr=null;cacheLocal()}}
+function undo(){
+  var e=UNDO.pop();if(!e)return;
+  adopt(JSON.parse(e.json));
+  lastJSON=snap();lastGroup=null;
+  S.updatedAt=Date.now();S.dev=DEVICE;
+  ui.confirm=null;ui.want=null;ui.loading=false;
+  clearTimeout(tmr);tmr=null;cacheLocal();render();
+  flash('Annulé : '+e.label+'.');
+}
+/* Remet la pile à zéro quand la fiche change entièrement (autre onglet). */
+function resetUndo(){UNDO=[];lastJSON=snap();lastGroup=null;setStatus()}
+
+/* ---------- Copie de secours ---------- */
+function backupNow(reason){
+  if(!S.created&&!S.draft.talent)return;
+  lsSet(KEY_BACKUP,{at:Date.now(),reason:reason,fiche:JSON.parse(JSON.stringify(S))});
+}
+function readBackup(){var b=lsGet(KEY_BACKUP);return b&&b.fiche&&typeof b.fiche==='object'?b:null}
+function peek(d){var keep=S;adopt(d);var r=S;S=keep;return r}
+
+/* ---------- Stockage persistant ---------- */
+var persisted=null;
+function checkPersist(){
+  if(!(navigator.storage&&navigator.storage.persisted)){persisted=null;return}
+  navigator.storage.persisted().then(function(p){persisted=p;render()}).catch(function(){});
+}
+function askPersist(manual){
+  if(!(navigator.storage&&navigator.storage.persist)){if(manual)flash('Ce navigateur ne permet pas de protéger le stockage. Exportez régulièrement.');return}
+  navigator.storage.persist().then(function(p){
+    persisted=p;render();
+    if(manual)flash(p?'Stockage protégé.':'Le navigateur a refusé. Installez l’appli ou exportez régulièrement.');
+  }).catch(function(){});
+}
+
+/* ---------- Installation (PWA) ---------- */
+var installEvt=null;
+var isStandalone=function(){return (window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true};
+var isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();installEvt=e;render()});
+window.addEventListener('appinstalled',function(){installEvt=null;flash('Appli installée.');render()});
 
 /* ---------- Export / import JSON ---------- */
 var FORMAT='dagda-fiche',FORMAT_V=1;
@@ -431,6 +522,8 @@ function exportJSON(){
   a.download='dagda-'+(slug(S.name)||'fiche')+'-'+stamp()+'.json';
   document.body.appendChild(a);a.click();a.remove();
   setTimeout(function(){URL.revokeObjectURL(a.href)},2000);
+  META.lastExport=Date.now();lsSet(KEY_META,META);setStatus();
+  if(ui.tab==='sac'||window.innerWidth>=1000)render();
   flash('Fiche exportée.');
 }
 /* Accepte le format exporté ({format, version, fiche}) ou une fiche brute. */
@@ -442,11 +535,22 @@ function importText(txt){
     d=d.fiche;
   }
   if(!d||typeof d!=='object'||!('created' in d||'draft' in d||'pvMax' in d)){flash('Ce fichier ne contient pas de fiche de Dagda.');return}
+  if(!S.created&&!S.draft.talent){applyImport(d);return}
+  ui.pendingImport=d;ui.tab='sac';render();
+  var box=$('#import-confirm');if(box){box.scrollIntoView({block:'center'});var b=box.querySelector('button');if(b)b.focus({preventScroll:true})}
+}
+function applyImport(d){
+  backupNow('import');
+  curLabel={text:'import de la fiche'};
   adopt(d);
-  S.updatedAt=Date.now();S.dev=DEVICE;
-  ui.loading=false;ui.confirm=null;ui.want=null;
-  flush();render();
-  flash('Fiche importée'+(S.name?' : '+S.name:'')+'.');
+  ui.loading=false;ui.confirm=null;ui.want=null;ui.pendingImport=null;
+  save();flush();render();curLabel=null;
+  askPersist(false);
+  flash('Fiche importée'+(S.name?' : '+S.name:'')+'. L’ancienne est gardée en copie de secours.');
+}
+function ficheLabel(f){
+  if(!f.created)return 'une fiche en cours de création';
+  return '« '+(f.name||'Apprenti')+' », chapitre '+f.chapitre+', '+f.pv+'/'+f.pvMax+' PV';
 }
 function importFile(file){
   if(!file)return;
@@ -738,11 +842,40 @@ function sacHTML(){
     var mo=modeOf(S.mode);
     sv='<p class="empty">Les sauvegardes existent seulement en mode simplifié. Votre mode : '+(mo?mo.nom.toLowerCase():'—')+'.</p>';
   }
-  var data='<div class="card"><h2 class="h">Données</h2>'+
-    '<p class="small" style="margin:0">La fiche est enregistrée dans ce navigateur. Exportez-la en fichier .json pour la garder à l’abri ou la reprendre sur un autre appareil. L’import remplace la fiche actuelle.</p>'+
+  return inv+'<div class="card"><h2 class="h">Sauvegardes</h2>'+sv+'</div>'+dataHTML();
+}
+function dataHTML(){
+  var h='<div class="card"><h2 class="h">Données</h2>';
+  if(ui.pendingImport){
+    var nf=peek(ui.pendingImport);
+    h+='<div class="notice" id="import-confirm" role="alertdialog" aria-label="Confirmer l’import">'+
+      '<p><b>Remplacer la fiche actuelle ?</b></p>'+
+      '<p class="small">Actuelle : '+esc(ficheLabel(S))+'.<br>Importée : '+esc(ficheLabel(nf))+'.</p>'+
+      '<p class="small">La fiche actuelle sera gardée en copie de secours.</p>'+
+      '<div class="btnrow"><button class="btn primary" data-a="import-ok">Remplacer</button><button class="btn" data-a="import-cancel">Annuler l’import</button></div></div>';
+  }
+  h+='<p class="small" style="margin:0">La fiche est enregistrée dans ce navigateur. Exportez-la en fichier .json pour la garder à l’abri ou la reprendre sur un autre appareil.</p>'+
+    '<p class="small" style="margin:0">'+(META.lastExport?'Dernier export : '+ago(META.lastExport)+'.':'Cette fiche n’a encore jamais été exportée.')+'</p>'+
     '<div class="btnrow"><button class="btn primary" data-a="export">Exporter la fiche (.json)</button>'+
-    '<button class="btn" data-a="import">Importer une fiche…</button></div></div>';
-  return inv+'<div class="card"><h2 class="h">Sauvegardes</h2>'+sv+'</div>'+data;
+    '<button class="btn" data-a="import">Importer une fiche…</button></div>';
+  var bk=readBackup();
+  if(bk){
+    var bf=peek(bk.fiche);
+    h+='<div class="notice ok"><p class="small"><b>Copie de secours</b> : '+esc(ficheLabel(bf))+', remplacée '+ago(bk.at)+' ('+(bk.reason==='import'?'import':bk.reason==='reset'?'nouveau personnage':'restauration')+').</p>'+
+      '<div class="btnrow"><button class="btn danger'+(ui.confirm==='backup'?' armed':'')+'" data-a="backup-restore">'+(ui.confirm==='backup'?'Confirmer : échanger avec la fiche actuelle ?':'Restaurer la copie')+'</button></div></div>';
+  }
+  if(persisted===true){
+    h+='<p class="small" style="margin:0">Stockage protégé : le navigateur ne l’effacera pas de lui-même.</p>';
+  }else if(persisted===false){
+    h+='<div class="notice"><p class="small"><b>Stockage non protégé.</b> Le navigateur peut effacer la fiche s’il manque de place, et Safari l’efface après 7 jours sans visite. Installez l’appli ou exportez régulièrement.</p>'+
+      '<div class="btnrow"><button class="btn" data-a="persist">Protéger le stockage</button></div></div>';
+  }
+  h+='<h3 class="step" style="margin-top:6px">Installer l’appli</h3>';
+  if(isStandalone())h+='<p class="small" style="margin:0">La feuille est installée comme une appli. Elle fonctionne aussi sans réseau.</p>';
+  else if(installEvt)h+='<p class="small" style="margin:0">Installée, la feuille s’ouvre comme une appli, fonctionne sans réseau, et sa fiche est mieux protégée.</p><div class="btnrow"><button class="btn primary" data-a="install">Installer l’appli</button></div>';
+  else if(isIOS)h+='<p class="small" style="margin:0">Sur iPhone ou iPad, dans Safari : bouton <b>Partager</b>, puis <b>« Sur l’écran d’accueil »</b>. La feuille s’ouvrira comme une appli, sans réseau, et Safari n’effacera plus la fiche.</p>';
+  else h+='<p class="small" style="margin:0">Dans le menu du navigateur, choisissez <b>« Installer l’application »</b> ou <b>« Ajouter à l’écran d’accueil »</b>. La feuille s’ouvrira comme une appli, même sans réseau.</p>';
+  return h+'</div>';
 }
 
 /* ---------- Rendu général ---------- */
@@ -844,13 +977,50 @@ function luckDmg(d){
 }
 
 /* ---------- Actions (clics) ---------- */
+var VITN={pv:'PV',chance:'Chance',dex:'Dextérité',boulons:'Boulons'};
+var ALAB={'pick-talent':'choix du talent','pick-mode':'choix du mode','roll-pv':'jet des PV','roll-chance':'jet de Chance',
+  start:'création du personnage',reset:'nouveau personnage',chap:'changement de chapitre',roll:'lancer de dés','roll-dex':'test de Dextérité',
+  'chance-apply':'dépense de Chance','chance-to':'dépense de Chance','log-clear':'effacement du journal','en-start':'début du combat',
+  'en-end':'fin du combat',atk:'attaque','luck-hit':'Chance en combat','luck-dmg':'Chance en combat',equip:'arme prise en main',
+  bo:'boulons','item-add':'ajout au sac','item-del':'retrait du sac','save-new':'sauvegarde',restore:'reprise de sauvegarde',death:'mort',
+  'backup-restore':'restauration de la copie'};
+function labelFor(a,el){
+  if(a==='vit'){var d=+el.dataset.d;return {text:VITN[el.dataset.k]+' '+(d>0?'+':'−')+Math.abs(d),group:null}}
+  if(a==='atk')return {text:el.dataset.w==='you'?'votre attaque':'attaque adverse'};
+  return ALAB[a]?{text:ALAB[a]}:null;
+}
+var FLAB={'draft.name':'nom','draft.pvMax':'PV max','draft.chance':'Chance','name':'nom','notes':'notes','chapitre':'chapitre',
+  'target':'objectif','en.name':'adversaire','en.pv':'PV de l’adversaire','en.dex':'Dextérité de l’adversaire','en.bonus':'bonus adverse',
+  'boulons':'boulons','bourse':'bourse','weapon':'arme en main','fx.talent':'talent','fx.mode':'mode','fx.pvMax':'PV max',
+  'fx.chanceInit':'Chance de départ','fx.dex':'Dextérité'};
 function act(a,el){
   var D=S.draft,L=S.last;
-  var armed=ui.confirm,CONF={reset:'reset',death:'death',restore:'restore',save:'save-new'};
+  var armed=ui.confirm,CONF={reset:'reset',death:'death',restore:'restore',save:'save-new',backup:'backup-restore'};
   if(armed&&CONF[armed]!==a)ui.confirm=null;
+  curLabel=labelFor(a,el);
   switch(a){
     case 'tab':ui.tab=el.dataset.v;if(armed)render();else applyTab();window.scrollTo({top:0});return;
-    case 'sync':flash('Fiche enregistrée dans ce navigateur. Exportez-la (onglet Sac) pour la garder ailleurs.');return;
+    case 'undo':undo();return;
+    case 'import-ok':{var pd=ui.pendingImport;if(pd)applyImport(pd);return}
+    case 'import-cancel':ui.pendingImport=null;render();flash('Import annulé.');return;
+    case 'persist':askPersist(true);return;
+    case 'install':{
+      if(!installEvt)return;
+      var ev=installEvt;installEvt=null;ev.prompt();
+      if(ev.userChoice)ev.userChoice.then(function(){render()});
+      return;
+    }
+    case 'backup-restore':{
+      var bk=readBackup();if(!bk)return;
+      if(ui.confirm!=='backup'){ui.confirm='backup';render();return}
+      ui.confirm=null;
+      var cur=JSON.parse(JSON.stringify(S));
+      adopt(bk.fiche);
+      lsSet(KEY_BACKUP,{at:Date.now(),reason:'restore',fiche:cur});
+      ui.want=null;save();flush();render();
+      flash('Copie restaurée. La fiche remplacée est à son tour en copie de secours.');
+      return;
+    }
     case 'export':exportJSON();return;
     case 'import':{var fi=$('#import-file');fi.value='';fi.click();return}
     case 'vit':{
@@ -877,10 +1047,10 @@ function act(a,el){
       S.pvMax=D.pvMax;S.pv=D.pvMax;S.chanceInit=D.chance;S.chance=D.chance;S.dex=7;
       S.chapitre=1;S.created=true;S.log=[];S.last=null;S.saves=[];
       flash('Personnage créé. Rendez-vous au chapitre 1.');
-      commit();return;
+      commit();askPersist(false);return;
     }
     case 'reset':{
-      if(ui.confirm==='reset'){S=blank();ui.confirm=null;ui.want=null;flash('Fiche effacée.');commit()}
+      if(ui.confirm==='reset'){backupNow('reset');S=blank();ui.confirm=null;ui.want=null;flash('Fiche effacée.');commit()}
       else{ui.confirm='reset';render()}
       return;
     }
@@ -967,6 +1137,7 @@ function clearSlot(el){var s=el.closest('.stat-row');if(s){var sl=s.querySelecto
 var RERENDER={'weapon':1,'bourse':1,'form.kind':1,'fx.talent':1,'fx.mode':1};
 function fieldSet(f,el,ev){
   var v=el.type==='checkbox'?el.checked:el.value;
+  curLabel={text:'modification : '+(FLAB[f]||'champ'),group:'f:'+f};
   var persist=true;
   switch(f){
     case 'draft.name':S.draft.name=v;break;
@@ -1024,6 +1195,34 @@ document.addEventListener('visibilitychange',function(){if(document.visibilitySt
 window.addEventListener('pagehide',flush);
 $('#import-file').addEventListener('change',function(e){importFile(e.target.files&&e.target.files[0])});
 if(ui.loading){ui.loading=false;render()}
+resetUndo();
+checkPersist();
+
+/* Ctrl+Z (ou Cmd+Z) hors des champs de saisie annule la dernière action. */
+document.addEventListener('keydown',function(e){
+  if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&(e.key==='z'||e.key==='Z')){
+    var t=e.target,tag=t&&t.tagName;
+    if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'||(t&&t.isContentEditable))return;
+    if(UNDO.length){e.preventDefault();undo()}
+  }
+});
+
+/* Plusieurs onglets : on suit les changements faits ailleurs au lieu de les écraser. */
+window.addEventListener('storage',function(e){
+  if(e.key===KEY&&e.newValue){
+    try{
+      if(tmr){clearTimeout(tmr);tmr=null}
+      adopt(JSON.parse(e.newValue));resetUndo();ui.loading=false;ui.confirm=null;
+      render();flash('Fiche mise à jour depuis un autre onglet.');
+    }catch(err){}
+  }else if(e.key===KEY_META){META=lsGet(KEY_META)||{};setStatus();render()}
+  else if(e.key===KEY_BACKUP){render()}
+});
+
+/* Hors ligne : service worker (uniquement en HTTPS ou en local). */
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1')){
+  window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});
+}
 })();
 </script>
 
