@@ -52,6 +52,8 @@
 }
 
 *{box-sizing:border-box}
+button,input,select,textarea,label,summary{touch-action:manipulation}
+.ico{width:14px;height:14px;vertical-align:-2px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 html{padding-top:env(safe-area-inset-top,0px)}
 body{margin:0}
 img{max-width:100%}
@@ -116,7 +118,7 @@ body.created .vitals{display:grid}
 .h{font:700 14px/1.2 var(--font-body);text-transform:uppercase;letter-spacing:.07em;margin:0}
 .lead{margin:0;color:var(--muted)}
 
-.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(4,1fr);background:var(--surface);border-top:2px solid var(--ink);padding:0 max(16px,env(safe-area-inset-left,0px)) env(safe-area-inset-bottom,0px) max(16px,env(safe-area-inset-right,0px))}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(4,1fr);background:var(--surface);border-top:2px solid var(--ink);padding:0 max(16px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) max(16px,env(safe-area-inset-left,0px))}
 .tabs button{min-height:54px;border:0;border-top:4px solid transparent;margin-top:-2px;background:transparent;color:var(--muted);font:600 12px var(--font-body);letter-spacing:.05em;text-transform:uppercase;cursor:pointer}
 .tabs button[aria-current="page"]{color:var(--ink);border-top-color:var(--accent)}
 
@@ -237,8 +239,8 @@ details.fix[open] summary{margin-bottom:10px}
   </header>
   <div class="toolbar">
     <span class="status" id="status" role="status"></span>
-    <button class="btn tool" id="undo-btn" data-a="undo" type="button" disabled title="Annuler la dernière action (Ctrl+Z)">↶ Annuler</button>
-    <button class="btn tool" data-a="export" type="button" title="Exporter la fiche en .json">⤓ Exporter</button>
+    <button class="btn tool" id="undo-btn" data-a="undo" type="button" disabled title="Annuler la dernière action (Ctrl+Z)"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3 2 6l3 3"/><path d="M2 6h7.5a4 4 0 0 1 0 8H6"/></svg> Annuler</button>
+    <button class="btn tool" data-a="export" type="button" title="Exporter la fiche en .json"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8"/><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/><path d="M3 13.5h10"/></svg> Exporter</button>
   </div>
 
   <section class="vitals" id="vitals" aria-label="Constantes du personnage">
@@ -347,7 +349,7 @@ function modeOf(id){return MODES.filter(function(m){return m.id===id})[0]}
 /* ---------- État ---------- */
 var KEY='dagda-fiche-v1';
 function blank(){return {
-  updatedAt:0,dev:'',created:false,
+  updatedAt:0,created:false,
   draft:{name:'',talent:null,pvDice:null,pvMax:0,chanceDie:null,chance:0,mode:null},
   name:'',talent:null,mode:'simplifie',pvMax:0,pv:0,chanceInit:0,chance:0,dex:7,
   chapitre:1,boulons:0,bourse:false,notes:'',
@@ -379,6 +381,7 @@ function cleanHist(e){
   var h={who:e.who==='enemy'?'enemy':'you',dice:dice,tot:sum(dice),dex:nn(e.dex,7,1,20),hit:e.hit===true,
     enPv:nn(e.enPv,0,0,9999),myPv:nn(e.myPv,0,0,999),enBefore:nn(e.enBefore,0,0,9999),luck:nn(e.luck,0,0,99)};
   if(h.hit){h.dd=nn(e.dd,1,1,6);h.bonus=nn(e.bonus,0,-20,20);h.dmg=Math.max(1,1+h.dd+h.bonus)}
+  if(e.wb!=null)h.wb=nn(e.wb,0,-20,20);
   return h;
 }
 function cleanLast(l){
@@ -396,7 +399,7 @@ function adopt(d){
   if(!d||typeof d!=='object')d={};
   var dr=d.draft&&typeof d.draft==='object'?d.draft:{};
   var cb=d.combat&&typeof d.combat==='object'?d.combat:{};
-  b.updatedAt=Math.max(0,+d.updatedAt||0);b.dev=ss(d.dev,40);
+  b.updatedAt=Math.max(0,+d.updatedAt||0);
   b.created=d.created===true;
   b.draft={name:ss(dr.name,40),talent:oneOf(dr.talent,TALENTS),pvDice:cleanDice(dr.pvDice,2),pvMax:nn(dr.pvMax,0,0,999),
     chanceDie:dr.chanceDie?nn(dr.chanceDie,1,1,6):null,chance:nn(dr.chance,0,0,6),mode:oneOf(dr.mode,MODES)};
@@ -416,16 +419,29 @@ function adopt(d){
   b.last=cleanLast(d.last);
   b.target=(d.target===''||d.target==null)?'':nn(d.target,'',0,99);
   b.log=(Array.isArray(d.log)?d.log:[]).slice(0,30).map(function(t){return ss(t,200)});
+  /* Une fiche « créée » sans talent ni PV max n'est pas jouable : on la renvoie à la création. */
+  if(b.created&&(b.pvMax<1||!b.talent))b.created=false;
   S=b;
 }
-var ui={tab:'fiche',confirm:null,fresh:null,want:null,form:{name:'',kind:'arme',bonus:1},loading:true,fixOpen:false};
+var TABS=['fiche','des','combat','sac'];
+var ui={tab:'fiche',confirm:null,confirmArg:null,armedAt:0,fresh:null,want:null,form:{name:'',kind:'arme',bonus:1},fixOpen:false,pendingImport:null};
+try{var tb=localStorage.getItem(KEY+'-onglet');if(TABS.indexOf(tb)>-1)ui.tab=tb}catch(e){}
 
-try{var j=localStorage.getItem(KEY);if(j){adopt(JSON.parse(j));if(S.created)ui.loading=false}}catch(e){}
+/* Lecture de la fiche au démarrage. Un contenu illisible n'est jamais écrasé en silence :
+   il est mis de côté sous une autre clé et l'utilisateur est prévenu. */
+var corrupt=false;
+(function(){
+  var j=null;
+  try{j=localStorage.getItem(KEY)}catch(e){return}
+  if(!j)return;
+  try{adopt(JSON.parse(j))}
+  catch(e){corrupt=true;try{localStorage.setItem(KEY+'-corrompu',j)}catch(e2){}}
+})();
 
 /* ---------- Persistance ---------- */
 /* Version auto-hébergée : la fiche vit dans le stockage du navigateur (localStorage).
    Pour passer d'un appareil à l'autre, on exporte et on importe un fichier .json. */
-var DEVICE=uid(),tmr=null,storeOk=true;
+var tmr=null,storeOk=true;
 var KEY_META=KEY+'-meta',KEY_BACKUP=KEY+'-secours';
 function lsGet(k){try{var v=localStorage.getItem(k);return v?JSON.parse(v):null}catch(e){return null}}
 function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
@@ -450,19 +466,21 @@ function cacheLocal(){storeOk=lsSet(KEY,S);setStatus()}
 /* Chaque enregistrement empile l'état précédent. Les frappes rapprochées dans un même champ
    ne font qu'une étape. La pile vit en mémoire : elle repart à zéro au rechargement. */
 var UNDO=[],UNDO_MAX=40,curLabel=null,lastGroup=null,lastPushAt=0;
-function snap(){return JSON.stringify(S,function(k,v){return (this===S&&(k==='updatedAt'||k==='dev'))?undefined:v})}
+function snap(){return JSON.stringify(S,function(k,v){return (this===S&&k==='updatedAt')?undefined:v})}
 var lastJSON=snap();
 function save(){
   var cur=snap();
   if(cur!==lastJSON){
     var now=Date.now(),g=curLabel&&curLabel.group;
     if(!(g&&g===lastGroup&&now-lastPushAt<2500)){
-      UNDO.push({json:lastJSON,label:(curLabel&&curLabel.text)||'dernière modification'});
+      var ue={json:lastJSON,label:(curLabel&&curLabel.text)||'dernière modification'};
+      if(curLabel&&curLabel.exp)ue.lastExport=META.lastExport||0;   /* import, reset, création : la date d'export suit la fiche */
+      UNDO.push(ue);
       if(UNDO.length>UNDO_MAX)UNDO.shift();
     }
     lastGroup=g||null;lastPushAt=now;lastJSON=cur;
   }
-  S.updatedAt=Date.now();S.dev=DEVICE;
+  S.updatedAt=Date.now();
   clearTimeout(tmr);tmr=setTimeout(function(){tmr=null;cacheLocal()},150);
   setStatus();
 }
@@ -472,32 +490,55 @@ function undo(){
   var e=UNDO.pop();if(!e)return;
   adopt(JSON.parse(e.json));
   lastJSON=snap();lastGroup=null;
-  S.updatedAt=Date.now();S.dev=DEVICE;
-  ui.confirm=null;ui.want=null;ui.loading=false;
-  clearTimeout(tmr);tmr=null;cacheLocal();render();
+  S.updatedAt=Date.now();
+  ui.confirm=null;ui.want=null;
+  clearTimeout(tmr);tmr=null;cacheLocal();
+  /* La date du dernier export suit la fiche : annuler un import ou un reset la remet aussi. */
+  if('lastExport' in e&&e.lastExport!==(META.lastExport||0)){META.lastExport=e.lastExport;lsSet(KEY_META,META)}
+  setStatus();render();
   flash('Annulé : '+e.label+'.');
 }
-/* Remet la pile à zéro quand la fiche change entièrement (autre onglet). */
+/* Remet la pile à zéro quand la fiche change entièrement (autre onglet, échange avec une copie de secours). */
 function resetUndo(){UNDO=[];lastJSON=snap();lastGroup=null;setStatus()}
 
 /* ---------- Copie de secours ---------- */
-function backupNow(reason){
-  if(!S.created&&!S.draft.talent)return;
-  lsSet(KEY_BACKUP,{at:Date.now(),reason:reason,fiche:JSON.parse(JSON.stringify(S))});
+/* Jusqu'à 3 copies, la plus récente en premier. Seules les fiches créées sont gardées :
+   un brouillon de création ne chasse jamais une vraie fiche. */
+var MAX_BACKUPS=3;
+function readBackups(){
+  var b=lsGet(KEY_BACKUP);
+  if(b&&b.fiche)b={list:[b]};               /* ancien format : une seule copie */
+  var l=b&&Array.isArray(b.list)?b.list:[];
+  return l.filter(function(x){return x&&x.fiche&&typeof x.fiche==='object'}).slice(0,MAX_BACKUPS);
 }
-function readBackup(){var b=lsGet(KEY_BACKUP);return b&&b.fiche&&typeof b.fiche==='object'?b:null}
+/* Renvoie true si la fiche actuelle est en sécurité (copiée, déjà copiée, ou rien à garder). */
+function norm(f){return JSON.stringify(peek(JSON.parse(JSON.stringify(f))),function(k,v){return k==='updatedAt'?undefined:v})}
+function backupNow(reason,list){
+  var given=!!list;
+  list=list||readBackups();
+  if(!S.created)return given?lsSet(KEY_BACKUP,{list:list}):true;
+  /* Si la fiche est déjà dans les copies, on la remonte en tête au lieu de la dupliquer. */
+  var cur=norm(S),j=-1;
+  for(var i=0;i<list.length;i++){if(norm(list[i].fiche)===cur){j=i;break}}
+  if(j===0&&!given)return true;
+  if(j!==0){
+    if(j>0)list.splice(j,1);
+    list.unshift({at:Date.now(),reason:reason,fiche:JSON.parse(JSON.stringify(S))});
+  }
+  return lsSet(KEY_BACKUP,{list:list.slice(0,MAX_BACKUPS)});
+}
 function peek(d){var keep=S;adopt(d);var r=S;S=keep;return r}
 
 /* ---------- Stockage persistant ---------- */
 var persisted=null;
 function checkPersist(){
   if(!(navigator.storage&&navigator.storage.persisted)){persisted=null;return}
-  navigator.storage.persisted().then(function(p){persisted=p;render()}).catch(function(){});
+  navigator.storage.persisted().then(function(p){persisted=p;safeRender()}).catch(function(){});
 }
 function askPersist(manual){
   if(!(navigator.storage&&navigator.storage.persist)){if(manual)flash('Ce navigateur ne permet pas de protéger le stockage. Exportez régulièrement.');return}
   navigator.storage.persist().then(function(p){
-    persisted=p;render();
+    persisted=p;safeRender();
     if(manual)flash(p?'Stockage protégé.':'Le navigateur a refusé. Installez l’appli ou exportez régulièrement.');
   }).catch(function(){});
 }
@@ -506,47 +547,67 @@ function askPersist(manual){
 var installEvt=null;
 var isStandalone=function(){return (window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true};
 var isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();installEvt=e;render()});
-window.addEventListener('appinstalled',function(){installEvt=null;flash('Appli installée.');render()});
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();installEvt=e;safeRender()});
+window.addEventListener('appinstalled',function(){installEvt=null;flash('Appli installée.');safeRender()});
 
 /* ---------- Export / import JSON ---------- */
 var FORMAT='dagda-fiche',FORMAT_V=1;
 function stamp(){var d=new Date(),z=function(n){return String(n).padStart(2,'0')};return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+'_'+z(d.getHours())+'h'+z(d.getMinutes())}
 function slug(s){return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'').toLowerCase()}
+function markExported(t){META.lastExport=t;lsSet(KEY_META,META);setStatus();safeRender()}
 function exportJSON(){
   flush();
   var payload={format:FORMAT,version:FORMAT_V,exportedAt:new Date().toISOString(),fiche:JSON.parse(JSON.stringify(S))};
-  var blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
+  var txt=JSON.stringify(payload,null,2);
+  var name='dagda-'+(slug(S.name)||'fiche')+'-'+stamp()+'.json';
+  /* Sur iPhone et dans l'appli installée, la feuille de partage est plus fiable qu'un téléchargement. */
+  var file=null;
+  try{file=new File([txt],name,{type:'application/json'})}catch(e){}
+  if(file&&(isIOS||isStandalone())&&navigator.canShare&&navigator.share&&navigator.canShare({files:[file]})){
+    navigator.share({files:[file],title:'Fiche de Dagda'}).then(function(){
+      markExported(Date.now());flash('Fiche exportée.');
+    }).catch(function(err){
+      if(err&&err.name==='AbortError')flash('Export annulé.');else downloadJSON(txt,name);
+    });
+    return;
+  }
+  downloadJSON(txt,name);
+}
+function downloadJSON(txt,name){
   var a=document.createElement('a');
-  a.href=URL.createObjectURL(blob);
-  a.download='dagda-'+(slug(S.name)||'fiche')+'-'+stamp()+'.json';
+  a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));
+  a.download=name;
   document.body.appendChild(a);a.click();a.remove();
-  setTimeout(function(){URL.revokeObjectURL(a.href)},2000);
-  META.lastExport=Date.now();lsSet(KEY_META,META);setStatus();
-  if(ui.tab==='sac'||window.innerWidth>=1000)render();
-  flash('Fiche exportée.');
+  setTimeout(function(){URL.revokeObjectURL(a.href)},60000);
+  markExported(Date.now());
+  flash('Export lancé : le fichier '+name+' arrive dans vos téléchargements.');
 }
 /* Accepte le format exporté ({format, version, fiche}) ou une fiche brute. */
 function importText(txt){
   var d;
   try{d=JSON.parse(txt)}catch(e){flash('Ce fichier n’est pas un JSON valide.');return}
+  var exportedAt=0;
   if(d&&typeof d==='object'&&d.format===FORMAT){
     if(+d.version>FORMAT_V){flash('Ce fichier vient d’une version plus récente de la feuille.');return}
+    exportedAt=Date.parse(d.exportedAt)||0;
     d=d.fiche;
   }
   if(!d||typeof d!=='object'||!('created' in d||'draft' in d||'pvMax' in d)){flash('Ce fichier ne contient pas de fiche de Dagda.');return}
-  if(!S.created&&!S.draft.talent){applyImport(d);return}
-  ui.pendingImport=d;ui.tab='sac';render();
+  if(!S.created&&!S.draft.talent){applyImport(d,exportedAt);return}
+  ui.pendingImport={fiche:d,exportedAt:exportedAt};setTab('sac');render();
   var box=$('#import-confirm');if(box){box.scrollIntoView({block:'center'});var b=box.querySelector('button');if(b)b.focus({preventScroll:true})}
 }
-function applyImport(d){
-  backupNow('import');
-  curLabel={text:'import de la fiche'};
+function applyImport(d,exportedAt){
+  var had=S.created;
+  if(!backupNow('import')){flash('Copie de secours impossible (stockage plein ?). Import annulé : exportez d’abord la fiche actuelle.');return}
+  curLabel={text:'import de la fiche',exp:true};
   adopt(d);
-  ui.loading=false;ui.confirm=null;ui.want=null;ui.pendingImport=null;
+  ui.confirm=null;ui.want=null;ui.pendingImport=null;
   save();flush();render();curLabel=null;
+  /* Le fichier importé est lui-même un export : on reprend sa date. */
+  markExported(Math.min(exportedAt||0,Date.now()));
   askPersist(false);
-  flash('Fiche importée'+(S.name?' : '+S.name:'')+'. L’ancienne est gardée en copie de secours.');
+  flash('Fiche importée'+(S.name?' : '+S.name:'')+'.'+(had?' L’ancienne est gardée en copie de secours.':''));
 }
 function ficheLabel(f){
   if(!f.created)return 'une fiche en cours de création';
@@ -581,6 +642,7 @@ function updateVitals(){
   $('#v-dex').textContent=S.dex;
   $('#v-bo').textContent=S.boulons;
   $('#v-bo-cap').textContent=S.bourse?'bourse ok':'sans bourse';
+  var bw=$('#bourse-warn');if(bw)bw.hidden=!(S.boulons>0&&!S.bourse);
   var k1=$('#kv-pv'),k2=$('#kv-ch'),k3=$('#kv-dex');
   if(k1)k1.textContent=S.pvMax;if(k2)k2.textContent=S.chanceInit;if(k3)k3.textContent=S.dex;
   document.body.classList.toggle('created',S.created);
@@ -618,8 +680,6 @@ function bannerHTML(){
 }
 
 /* ---------- Volet Fiche ---------- */
-function loadingHTML(){return '<div class="card"><p class="empty">Ouverture de la fiche…</p></div>'}
-
 function ficheHTML(){
   return S.created?sheetHTML():creationHTML();
 }
@@ -665,7 +725,7 @@ function sheetHTML(){
     '<div class="kv"><div><span class="term">PV max</span><b id="kv-pv">'+S.pvMax+'</b></div><div><span class="term">Chance départ</span><b id="kv-ch">'+S.chanceInit+'</b></div><div><span class="term">Dextérité</span><b id="kv-dex">'+S.dex+'</b></div></div>'+
     '<div class="fld"><span class="term">Chapitre actuel</span><div class="stepper">'+
       '<button class="btn sq" data-a="chap" data-d="-1" aria-label="Chapitre précédent">−</button>'+
-      '<input class="num" id="in-chap" type="number" inputmode="numeric" min="1" data-f="chapitre" value="'+S.chapitre+'" aria-label="Numéro du chapitre">'+
+      '<input class="num" id="in-chap" type="number" inputmode="numeric" min="1" max="9999" data-f="chapitre" value="'+S.chapitre+'" aria-label="Numéro du chapitre">'+
       '<button class="btn sq" data-a="chap" data-d="1" aria-label="Chapitre suivant">+</button></div></div>'+
     '<label class="fld"><span class="term">Notes d’aventure</span><textarea data-f="notes" maxlength="20000" placeholder="Indices, noms, codes, choix à retenir. Les plans restent dans votre carnet.">'+esc(S.notes)+'</textarea></label>'+
     '<details class="fix" id="fix"'+(ui.fixOpen?' open':'')+'><summary>Corriger la fiche</summary>'+
@@ -722,7 +782,7 @@ function desHTML(){
     '<h2 class="h">Lancer de dés</h2>'+
     '<div class="btnrow"><button class="btn primary big" data-a="roll" data-n="1">1d6</button><button class="btn primary big" data-a="roll" data-n="2">2d6</button>'+
     '<button class="btn big" data-a="roll-dex">Test de Dextérité</button></div>'+
-    '<label class="fld"><span class="term">Objectif (facultatif)</span><input class="num" style="width:96px;text-align:center" type="number" inputmode="numeric" min="0" data-f="target" value="'+(S.target===''?'':S.target)+'" placeholder="≥" aria-label="Résultat à atteindre au moins"></label>'+
+    '<label class="fld"><span class="term">Objectif (facultatif)</span><input class="num" style="width:96px;text-align:center" type="number" inputmode="numeric" min="0" max="99" data-f="target" value="'+(S.target===''?'':S.target)+'" placeholder="≥" aria-label="Résultat à atteindre au moins"></label>'+
     res+chanceBox+
   '</div>'+
   '<div class="card"><h2 class="h">Journal des jets</h2>'+log+
@@ -744,9 +804,9 @@ function combatHTML(){
   if(!c.active){
     body='<div class="grid2">'+
       '<label class="fld"><span class="term">Adversaire</span><input type="text" data-f="en.name" value="'+esc(c.name)+'" maxlength="40" placeholder="Garde, loup, bandits…"></label>'+
-      '<label class="fld"><span class="term">Points de vie</span><input type="number" inputmode="numeric" min="1" data-f="en.pv" value="'+c.pv+'"></label>'+
+      '<label class="fld"><span class="term">Points de vie</span><input type="number" inputmode="numeric" min="1" max="9999" data-f="en.pv" value="'+c.pv+'"></label>'+
       '<label class="fld"><span class="term">Dextérité</span><input type="number" inputmode="numeric" min="1" max="20" data-f="en.dex" value="'+c.dex+'"></label>'+
-      '<label class="fld"><span class="term">Bonus de dégâts</span><input type="number" inputmode="numeric" data-f="en.bonus" value="'+c.bonus+'"></label>'+
+      '<label class="fld"><span class="term">Bonus de dégâts</span><input type="number" min="-20" max="20" data-f="en.bonus" value="'+c.bonus+'"></label>'+
     '</div>'+
     '<button class="btn primary big" data-a="en-start"'+(S.pv<=0?' disabled':'')+'>Engager le combat</button>';
   }else{
@@ -768,7 +828,7 @@ function combatHTML(){
       var lb='';
       if(!e0.hit){
         var lc=e0.tot-e0.dex;
-        lb='<button class="btn" data-a="luck-hit"'+(lc>S.chance?' disabled':'')+'>Toucher quand même (−'+lc+' Chance)</button>';
+        lb='<button class="btn" data-a="luck-hit"'+((lc>S.chance||e0.dex<2)?' disabled':'')+'>Toucher quand même (−'+lc+' Chance)</button>';
       }else{
         lb='<button class="btn" data-a="luck-dmg" data-d="-1"'+((S.chance<1||e0.dd<=1)?' disabled':'')+'>Dé de dégâts −1 (−1 Chance)</button>'+
            '<button class="btn" data-a="luck-dmg" data-d="1"'+((S.chance<1||e0.dd>=6)?' disabled':'')+'>Dé de dégâts +1 (−1 Chance)</button>';
@@ -808,7 +868,7 @@ function sacHTML(){
       '<button class="btn sq" data-a="item-del" data-id="'+it.id+'" aria-label="Retirer '+esc(it.name)+'">×</button></li>';
   }).join('')+'</ul>':'<p class="empty">La besace est vide.</p>';
   var bonusField=ui.form.kind==='arme'
-    ?'<label class="fld"><span class="term">Bonus de dégâts</span><input type="number" inputmode="numeric" data-f="form.bonus" value="'+esc(ui.form.bonus)+'"></label>':'';
+    ?'<label class="fld"><span class="term">Bonus de dégâts</span><input type="number" min="-20" max="20" data-f="form.bonus" value="'+esc(ui.form.bonus)+'"></label>':'';
   var form='<div class="grid2">'+
     '<label class="fld"><span class="term">Nom</span><input type="text" data-f="form.name" value="'+esc(ui.form.name)+'" maxlength="50" placeholder="Épée courte, clé rouillée…"></label>'+
     '<label class="fld"><span class="term">Type</span><select data-f="form.kind"><option value="arme"'+(ui.form.kind==='arme'?' selected':'')+'>Arme</option><option value="objet"'+(ui.form.kind==='objet'?' selected':'')+'>Objet</option></select></label>'+
@@ -818,11 +878,11 @@ function sacHTML(){
     '<div class="fld"><span class="term">Boulons</span><div class="stepper">'+
       '<button class="btn sq" data-a="bo" data-d="-10" aria-label="Retirer 10 boulons">−10</button>'+
       '<button class="btn sq" data-a="bo" data-d="-1" aria-label="Retirer 1 boulon">−1</button>'+
-      '<input class="num" type="number" inputmode="numeric" min="0" data-f="boulons" value="'+S.boulons+'" aria-label="Nombre de boulons">'+
+      '<input class="num" type="number" inputmode="numeric" min="0" max="999999" data-f="boulons" value="'+S.boulons+'" aria-label="Nombre de boulons">'+
       '<button class="btn sq" data-a="bo" data-d="1" aria-label="Ajouter 1 boulon">+1</button>'+
       '<button class="btn sq" data-a="bo" data-d="10" aria-label="Ajouter 10 boulons">+10</button></div></div>'+
     '<label class="chk"><input type="checkbox" data-f="bourse"'+(S.bourse?' checked':'')+'> Je possède une bourse</label>'+
-    ((S.boulons>0&&!S.bourse)?'<p class="warn-note">Il vous faut une bourse pour stocker des boulons.</p>':'')+
+    '<p class="warn-note" id="bourse-warn"'+((S.boulons>0&&!S.bourse)?'':' hidden')+'>Il vous faut une bourse pour stocker des boulons.</p>'+
     list+
     '<h3 class="step" style="margin-top:6px">Ajouter un objet</h3>'+form+
   '</div>';
@@ -847,22 +907,25 @@ function sacHTML(){
 function dataHTML(){
   var h='<div class="card"><h2 class="h">Données</h2>';
   if(ui.pendingImport){
-    var nf=peek(ui.pendingImport);
-    h+='<div class="notice" id="import-confirm" role="alertdialog" aria-label="Confirmer l’import">'+
+    var nf=peek(ui.pendingImport.fiche);
+    h+='<div class="notice" id="import-confirm" role="group" aria-label="Confirmer l’import">'+
       '<p><b>Remplacer la fiche actuelle ?</b></p>'+
       '<p class="small">Actuelle : '+esc(ficheLabel(S))+'.<br>Importée : '+esc(ficheLabel(nf))+'.</p>'+
-      '<p class="small">La fiche actuelle sera gardée en copie de secours.</p>'+
+      (S.created?'<p class="small">La fiche actuelle sera gardée en copie de secours.</p>':'')+
       '<div class="btnrow"><button class="btn primary" data-a="import-ok">Remplacer</button><button class="btn" data-a="import-cancel">Annuler l’import</button></div></div>';
   }
   h+='<p class="small" style="margin:0">La fiche est enregistrée dans ce navigateur. Exportez-la en fichier .json pour la garder à l’abri ou la reprendre sur un autre appareil.</p>'+
     '<p class="small" style="margin:0">'+(META.lastExport?'Dernier export : '+ago(META.lastExport)+'.':'Cette fiche n’a encore jamais été exportée.')+'</p>'+
     '<div class="btnrow"><button class="btn primary" data-a="export">Exporter la fiche (.json)</button>'+
     '<button class="btn" data-a="import">Importer une fiche…</button></div>';
-  var bk=readBackup();
-  if(bk){
-    var bf=peek(bk.fiche);
-    h+='<div class="notice ok"><p class="small"><b>Copie de secours</b> : '+esc(ficheLabel(bf))+', remplacée '+ago(bk.at)+' ('+(bk.reason==='import'?'import':bk.reason==='reset'?'nouveau personnage':'restauration')+').</p>'+
-      '<div class="btnrow"><button class="btn danger'+(ui.confirm==='backup'?' armed':'')+'" data-a="backup-restore">'+(ui.confirm==='backup'?'Confirmer : échanger avec la fiche actuelle ?':'Restaurer la copie')+'</button></div></div>';
+  var bks=readBackups();
+  if(bks.length){
+    h+='<div class="notice ok"><p class="small"><b>Copies de secours</b> (fiches remplacées, '+MAX_BACKUPS+' au plus) :</p><ul class="items">'+
+      bks.map(function(bk,i){
+        var bf=peek(bk.fiche),arm=ui.confirm==='backup'&&ui.confirmArg===String(i);
+        return '<li><span class="nm small">'+esc(ficheLabel(bf))+', remplacée '+ago(bk.at)+' ('+(bk.reason==='import'?'import':bk.reason==='reset'?'nouveau personnage':'restauration')+')</span>'+
+          '<button class="btn danger'+(arm?' armed':'')+'" data-a="backup-restore" data-i="'+i+'">'+(arm?'Confirmer l’échange ?':'Restaurer')+'</button></li>';
+      }).join('')+'</ul><p class="small">Restaurer échange la copie avec la fiche actuelle, qui devient à son tour une copie.</p></div>';
   }
   if(persisted===true){
     h+='<p class="small" style="margin:0">Stockage protégé : le navigateur ne l’effacera pas de lui-même.</p>';
@@ -871,9 +934,11 @@ function dataHTML(){
       '<div class="btnrow"><button class="btn" data-a="persist">Protéger le stockage</button></div></div>';
   }
   h+='<h3 class="step" style="margin-top:6px">Installer l’appli</h3>';
-  if(isStandalone())h+='<p class="small" style="margin:0">La feuille est installée comme une appli. Elle fonctionne aussi sans réseau.</p>';
+  if(isStandalone())h+='<p class="small" style="margin:0">La feuille est installée comme une appli. Elle fonctionne aussi sans réseau.'+(isIOS&&!S.created?' Votre fiche est restée dans Safari ? Exportez-la depuis Safari, puis importez-la ici.':'')+'</p>';
   else if(installEvt)h+='<p class="small" style="margin:0">Installée, la feuille s’ouvre comme une appli, fonctionne sans réseau, et sa fiche est mieux protégée.</p><div class="btnrow"><button class="btn primary" data-a="install">Installer l’appli</button></div>';
-  else if(isIOS)h+='<p class="small" style="margin:0">Sur iPhone ou iPad, dans Safari : bouton <b>Partager</b>, puis <b>« Sur l’écran d’accueil »</b>. La feuille s’ouvrira comme une appli, sans réseau, et Safari n’effacera plus la fiche.</p>';
+  else if(isIOS)h+='<p class="small" style="margin:0">Sur iPhone ou iPad, l’appli installée a <b>son propre stockage, séparé de Safari</b>. Dans l’ordre :</p>'+
+    '<ol class="small" style="margin:0;padding-left:20px"><li>exportez la fiche (bouton ci-dessous) ;</li><li>dans Safari, bouton <b>Partager</b>, puis <b>« Sur l’écran d’accueil »</b> ;</li><li>ouvrez l’appli, puis <b>Sac → Importer une fiche…</b></li></ol>'+
+    '<div class="btnrow"><button class="btn" data-a="export">Exporter la fiche d’abord</button></div>';
   else h+='<p class="small" style="margin:0">Dans le menu du navigateur, choisissez <b>« Installer l’application »</b> ou <b>« Ajouter à l’écran d’accueil »</b>. La feuille s’ouvrira comme une appli, même sans réseau.</p>';
   return h+'</div>';
 }
@@ -884,7 +949,7 @@ function focusSig(){
   if(!a||a===document.body||!a.closest)return null;
   var p=a.closest('.panel,#banner');if(!p||!p.id)return null;
   var at={},n=0;
-  ['a','id','d','f','w','v','n','k'].forEach(function(k){if(a.dataset&&a.dataset[k]!=null){at[k]=a.dataset[k];n++}});
+  ['a','id','d','f','w','v','n','k','i'].forEach(function(k){if(a.dataset&&a.dataset[k]!=null){at[k]=a.dataset[k];n++}});
   return n?{p:p.id,tag:a.tagName.toLowerCase(),at:at}:null;
 }
 function focusBack(sig){
@@ -900,21 +965,48 @@ function focusBack(sig){
 function render(){
   var sig=focusSig();
   updateVitals();renderHeader();
+  pendingRender=false;changeRender=false;
   $('#banner').innerHTML=bannerHTML();
-  if(ui.loading){
-    $('#p-fiche').innerHTML=loadingHTML();
-    $('#p-des').innerHTML='';$('#p-combat').innerHTML='';$('#p-sac').innerHTML='';
-  }else{
-    $('#p-fiche').innerHTML=ficheHTML();
-    $('#p-des').innerHTML=desHTML();
-    $('#p-combat').innerHTML=combatHTML();
-    $('#p-sac').innerHTML=sacHTML();
-  }
+  $('#p-fiche').innerHTML=ficheHTML();
+  $('#p-des').innerHTML=desHTML();
+  $('#p-combat').innerHTML=combatHTML();
+  $('#p-sac').innerHTML=sacHTML();
   applyTab();
   focusBack(sig);
   ui.fresh=null;
 }
 function commit(){save();render()}
+/* Pour les événements qui arrivent tout seuls (autre onglet, stockage, installation) :
+   on ne reconstruit pas la page sous les doigts de quelqu'un qui tape dans un champ. */
+var pendingRender=false,ptrDown=false,waitPtr=false;
+function typing(){var a=document.activeElement;return !!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.closest('.panels'))}
+function safeRender(){if(typing()){pendingRender=true;return}render()}
+/* Un champ numérique émet « change » quand il perd le focus, c'est-à-dire pendant l'appui sur un bouton.
+   Reconstruire les volets à ce moment remplacerait le bouton avant le relâchement : le clic serait perdu.
+   On attend donc le relâchement (et le clic qui suit) avant de rendre. */
+var changeRender=false;
+/* Un rendu demandé par un « change » (liste, case, champ validé) se fait dès le pointeur relâché :
+   focusBack remet ensuite le focus. Seuls les rendus asynchrones (safeRender) attendent la fin de la saisie. */
+function runDeferred(){if(pendingRender&&(changeRender||!typing())){changeRender=false;render()}}
+function laterRender(){pendingRender=true;changeRender=true;if(ptrDown){waitPtr=true;return}setTimeout(runDeferred,0)}
+document.addEventListener('pointerdown',function(){ptrDown=true},true);
+function ptrEnd(){ptrDown=false;if(waitPtr){waitPtr=false;setTimeout(runDeferred,0)}}
+document.addEventListener('pointerup',ptrEnd,true);
+document.addEventListener('pointercancel',ptrEnd,true);
+document.addEventListener('focusout',function(){if(pendingRender){if(ptrDown){waitPtr=true;return}setTimeout(runDeferred,0)}});
+function setTab(t){ui.tab=t;try{localStorage.setItem(KEY+'-onglet',t)}catch(e){}}
+
+/* Confirmations en deux appuis : le second n'est pris en compte qu'après 600 ms
+   (pas de double appui accidentel) et l'armement retombe au bout de 5 s. */
+function arm(name,arg){
+  ui.confirm=name;ui.confirmArg=arg==null?null:String(arg);var t=ui.armedAt=Date.now();
+  setTimeout(function(){if(ui.confirm===name&&ui.armedAt===t){ui.confirm=null;safeRender()}},5000);
+  render();
+}
+function armed(name,arg){
+  return ui.confirm===name&&(arg==null||ui.confirmArg===String(arg))&&Date.now()-ui.armedAt>=600;
+}
+function endCombat(){var c=S.combat;c.active=false;c.hist=[];c.pv=Math.max(1,c.pvMax)}
 
 /* ---------- Règles ---------- */
 function adjustDice(L,want){
@@ -942,8 +1034,9 @@ function attack(who){
   var you=who==='you';
   var dice=rollN(2),tot=sum(dice),dex=you?S.dex:c.dex,hit=tot<=dex;
   var e={who:who,dice:dice,tot:tot,dex:dex,hit:hit,enBefore:c.pv,luck:0};
+  if(you)e.wb=weaponBonus();
   if(hit){
-    e.dd=d6();e.bonus=you?weaponBonus():c.bonus;e.dmg=dmgOf(e);
+    e.dd=d6();e.bonus=you?e.wb:c.bonus;e.dmg=dmgOf(e);
     if(you)c.pv=Math.max(0,c.pv-e.dmg);else S.pv=Math.max(0,S.pv-e.dmg);
   }
   e.enPv=c.pv;e.myPv=S.pv;
@@ -958,10 +1051,11 @@ function luckHit(){
   var c=S.combat,e=c.hist[0];
   if(!c.active||!e||e.who!=='you'||e.hit)return;
   var cost=e.tot-e.dex;
-  if(cost<1||cost>S.chance)return;
+  /* Deux dés font au moins 2 : avec une Dextérité de 1, aucun réglage ne peut toucher. */
+  if(e.dex<2||cost<1||cost>S.chance)return;
   var o={dice:e.dice,total:e.tot};adjustDice(o,e.dex);
   e.dice=o.dice;e.tot=o.total;e.hit=true;e.luck+=cost;S.chance-=cost;
-  e.dd=d6();e.bonus=weaponBonus();e.dmg=dmgOf(e);
+  e.dd=d6();e.bonus=e.wb!=null?e.wb:weaponBonus();e.dmg=dmgOf(e);
   c.pv=Math.max(0,e.enBefore-e.dmg);e.enPv=c.pv;
   logAdd('Chance en combat : coup manqué rattrapé (−'+cost+' Chance), '+e.dmg+' dégât'+(e.dmg>1?'s':''));
   ui.fresh='combat';commit();
@@ -987,7 +1081,7 @@ var ALAB={'pick-talent':'choix du talent','pick-mode':'choix du mode','roll-pv':
 function labelFor(a,el){
   if(a==='vit'){var d=+el.dataset.d;return {text:VITN[el.dataset.k]+' '+(d>0?'+':'−')+Math.abs(d),group:null}}
   if(a==='atk')return {text:el.dataset.w==='you'?'votre attaque':'attaque adverse'};
-  return ALAB[a]?{text:ALAB[a]}:null;
+  return ALAB[a]?{text:ALAB[a],exp:a==='reset'||a==='start'}:null;
 }
 var FLAB={'draft.name':'nom','draft.pvMax':'PV max','draft.chance':'Chance','name':'nom','notes':'notes','chapitre':'chapitre',
   'target':'objectif','en.name':'adversaire','en.pv':'PV de l’adversaire','en.dex':'Dextérité de l’adversaire','en.bonus':'bonus adverse',
@@ -995,13 +1089,13 @@ var FLAB={'draft.name':'nom','draft.pvMax':'PV max','draft.chance':'Chance','nam
   'fx.chanceInit':'Chance de départ','fx.dex':'Dextérité'};
 function act(a,el){
   var D=S.draft,L=S.last;
-  var armed=ui.confirm,CONF={reset:'reset',death:'death',restore:'restore',save:'save-new',backup:'backup-restore'};
-  if(armed&&CONF[armed]!==a)ui.confirm=null;
+  var wasArmed=ui.confirm,CONF={reset:'reset',death:'death',restore:'restore',save:'save-new',backup:'backup-restore'};
+  if(wasArmed&&CONF[wasArmed]!==a){ui.confirm=null;laterRender()}
   curLabel=labelFor(a,el);
   switch(a){
-    case 'tab':ui.tab=el.dataset.v;if(armed)render();else applyTab();window.scrollTo({top:0});return;
+    case 'tab':setTab(el.dataset.v);if(wasArmed)render();else applyTab();window.scrollTo({top:0});return;
     case 'undo':undo();return;
-    case 'import-ok':{var pd=ui.pendingImport;if(pd)applyImport(pd);return}
+    case 'import-ok':{var pd=ui.pendingImport;if(pd)applyImport(pd.fiche,pd.exportedAt);return}
     case 'import-cancel':ui.pendingImport=null;render();flash('Import annulé.');return;
     case 'persist':askPersist(true);return;
     case 'install':{
@@ -1011,14 +1105,17 @@ function act(a,el){
       return;
     }
     case 'backup-restore':{
-      var bk=readBackup();if(!bk)return;
-      if(ui.confirm!=='backup'){ui.confirm='backup';render();return}
+      var bl=readBackups(),bi=+el.dataset.i,bk=bl[bi];if(!bk)return;
+      if(!armed('backup',bi)){if(ui.confirm!=='backup'||ui.confirmArg!==String(bi))arm('backup',bi);return}
       ui.confirm=null;
-      var cur=JSON.parse(JSON.stringify(S));
+      bl.splice(bi,1);
+      var hadFiche=S.created;
+      if(!backupNow('restore',bl)){render();flash('Copie de secours impossible (stockage plein ?). Exportez d’abord la fiche actuelle.');return}
       adopt(bk.fiche);
-      lsSet(KEY_BACKUP,{at:Date.now(),reason:'restore',fiche:cur});
-      ui.want=null;save();flush();render();
-      flash('Copie restaurée. La fiche remplacée est à son tour en copie de secours.');
+      /* L'échange touche aussi les copies : on vide la pile d'annulation pour ne rien perdre en annulant. */
+      ui.want=null;S.updatedAt=Date.now();clearTimeout(tmr);tmr=null;cacheLocal();resetUndo();
+      markExported(0);
+      flash('Copie restaurée.'+(hadFiche?' La fiche remplacée est à son tour en copie de secours.':''));
       return;
     }
     case 'export':exportJSON();return;
@@ -1028,8 +1125,10 @@ function act(a,el){
       if(k==='pv')S.pv=clamp(S.pv+d,0,S.pvMax);
       else if(k==='chance')S.chance=clamp(S.chance+d,0,99);
       else if(k==='dex')S.dex=clamp(S.dex+d,1,20);
-      else S.boulons=Math.max(0,S.boulons+d);
-      commit();return;
+      else S.boulons=clamp(S.boulons+d,0,999999);
+      commit();
+      announce(VITN[k]+' : '+(k==='pv'?S.pv+' sur '+S.pvMax:k==='chance'?S.chance:k==='dex'?S.dex:S.boulons));
+      return;
     }
     case 'pick-talent':D.talent=el.dataset.id;commit();return;
     case 'pick-mode':D.mode=el.dataset.id;commit();return;
@@ -1047,14 +1146,18 @@ function act(a,el){
       S.pvMax=D.pvMax;S.pv=D.pvMax;S.chanceInit=D.chance;S.chance=D.chance;S.dex=7;
       S.chapitre=1;S.created=true;S.log=[];S.last=null;S.saves=[];
       flash('Personnage créé. Rendez-vous au chapitre 1.');
-      commit();askPersist(false);return;
+      commit();markExported(0);askPersist(false);return;
     }
     case 'reset':{
-      if(ui.confirm==='reset'){backupNow('reset');S=blank();ui.confirm=null;ui.want=null;flash('Fiche effacée.');commit()}
-      else{ui.confirm='reset';render()}
+      if(armed('reset')){
+        if(!backupNow('reset')){flash('Copie de secours impossible (stockage plein ?). Exportez d’abord la fiche.');return}
+        S=blank();ui.confirm=null;ui.want=null;commit();markExported(0);
+        flash('Fiche effacée. L’ancienne est gardée en copie de secours.');
+      }
+      else if(ui.confirm!=='reset')arm('reset');
       return;
     }
-    case 'chap':S.chapitre=Math.max(1,S.chapitre+(+el.dataset.d));commit();return;
+    case 'chap':S.chapitre=clamp(S.chapitre+(+el.dataset.d),1,9999);commit();return;
     case 'roll':{
       var n=+el.dataset.n,dice=rollN(n),t=(S.target===''||S.target==null||!(S.target>0))?null:S.target;
       S.last={kind:'free',n:n,dice:dice,total:sum(dice),target:t};
@@ -1083,29 +1186,35 @@ function act(a,el){
       c.pvMax=c.pv;c.active=true;c.turn='you';c.hist=[];
       commit();return;
     }
-    case 'en-end':S.combat.active=false;S.combat.hist=[];S.combat.pv=Math.max(1,S.combat.pvMax);commit();return;
+    case 'en-end':endCombat();commit();return;
     case 'atk':attack(el.dataset.w);return;
     case 'luck-hit':luckHit();return;
     case 'luck-dmg':luckDmg(+el.dataset.d);return;
     case 'equip':S.weapon=el.dataset.id;commit();return;
-    case 'bo':S.boulons=Math.max(0,S.boulons+(+el.dataset.d));commit();return;
+    case 'bo':S.boulons=clamp(S.boulons+(+el.dataset.d),0,999999);commit();return;
     case 'item-add':{
       var name=ui.form.name.trim();
       if(!name){flash('Donnez un nom à l’objet.');return}
-      var it={id:uid(),name:name,kind:ui.form.kind,bonus:ui.form.kind==='arme'?(parseInt(ui.form.bonus,10)||0):0};
+      var it={id:uid(),name:name,kind:ui.form.kind,bonus:ui.form.kind==='arme'?clamp(parseInt(ui.form.bonus,10)||0,-20,20):0};
       S.items.push(it);
       if(it.kind==='arme'&&!S.weapon)S.weapon=it.id;
       ui.form.name='';
       commit();return;
     }
     case 'item-del':{
+      var dels=[].slice.call(document.querySelectorAll('#p-sac [data-a="item-del"]')),di=dels.indexOf(el);
       S.items=S.items.filter(function(i){return i.id!==el.dataset.id});
       if(S.weapon===el.dataset.id)S.weapon=null;
-      commit();return;
+      commit();
+      /* Le focus passe au bouton « × » suivant, ou au champ d'ajout s'il n'y a plus rien. */
+      var nx=document.querySelectorAll('#p-sac [data-a="item-del"]');
+      var tgt=nx[Math.min(Math.max(di,0),nx.length-1)]||document.querySelector('#p-sac [data-f="form.name"]');
+      if(tgt)tgt.focus({preventScroll:true});
+      return;
     }
     case 'save-new':{
       if(S.mode!=='simplifie'||S.saves.length>=MAX_SAVES)return;
-      if(ui.confirm!=='save'){ui.confirm='save';render();return}
+      if(!armed('save')){if(ui.confirm!=='save')arm('save');return}
       ui.confirm=null;
       S.saves.push({chapitre:S.chapitre,items:JSON.parse(JSON.stringify(S.items)),at:Date.now()});
       flash('Sauvegarde '+S.saves.length+' sur '+MAX_SAVES+' : chapitre '+S.chapitre+'.');
@@ -1113,17 +1222,17 @@ function act(a,el){
     }
     case 'restore':{
       var ls=latestSave();if(!ls)return;
-      if(ui.confirm!=='restore'){ui.confirm='restore';render();return}
+      if(!armed('restore')){if(ui.confirm!=='restore')arm('restore');return}
       S.chapitre=ls.chapitre;S.items=JSON.parse(JSON.stringify(ls.items));
       if(!S.items.some(function(i){return i.id===S.weapon}))S.weapon=null;
-      S.pv=S.pvMax;S.combat.active=false;S.combat.hist=[];ui.confirm=null;
+      S.pv=S.pvMax;endCombat();ui.confirm=null;
       logAdd('Reprise de la sauvegarde : chapitre '+ls.chapitre);
       flash('Reprise au chapitre '+ls.chapitre+'.');
       commit();return;
     }
     case 'death':{
-      if(ui.confirm!=='death'){ui.confirm='death';render();return}
-      S.items=[];S.weapon=null;S.pv=S.pvMax;S.chapitre=1;S.combat.active=false;S.combat.hist=[];ui.confirm=null;
+      if(!armed('death')){if(ui.confirm!=='death')arm('death');return}
+      S.items=[];S.weapon=null;S.pv=S.pvMax;S.chapitre=1;endCombat();ui.confirm=null;
       logAdd('Mort : armes et équipement perdus, retour au chapitre 1');
       flash('Armes et équipement perdus. Reprenez au chapitre 1.');
       commit();return;
@@ -1134,31 +1243,34 @@ function act(a,el){
 /* ---------- Champs ---------- */
 function num(v){var x=parseInt(v,10);return isFinite(x)?x:0}
 function clearSlot(el){var s=el.closest('.stat-row');if(s){var sl=s.querySelector('.dice-slot');if(sl)sl.innerHTML=''}}
-var RERENDER={'weapon':1,'bourse':1,'form.kind':1,'fx.talent':1,'fx.mode':1};
+/* Champs numériques bornés : à la validation, on réaffiche la valeur réellement retenue. */
+var VALOF={'chapitre':function(){return S.chapitre},'target':function(){return S.target},'en.pv':function(){return S.combat.pv},
+  'en.bonus':function(){return S.combat.bonus},'boulons':function(){return S.boulons},'draft.pvMax':function(){return S.draft.pvMax||''}};
+var RERENDER={'weapon':1,'form.kind':1,'fx.talent':1,'fx.mode':1};
 function fieldSet(f,el,ev){
   var v=el.type==='checkbox'?el.checked:el.value;
   curLabel={text:'modification : '+(FLAB[f]||'champ'),group:'f:'+f};
   var persist=true;
   switch(f){
     case 'draft.name':S.draft.name=v;break;
-    case 'draft.pvMax':S.draft.pvMax=Math.max(0,num(v));S.draft.pvDice=null;clearSlot(el);break;
+    case 'draft.pvMax':S.draft.pvMax=clamp(num(v),0,99);S.draft.pvDice=null;clearSlot(el);break;
     case 'draft.chance':S.draft.chance=clamp(num(v),0,6);S.draft.chanceDie=null;clearSlot(el);if(ev==='change')el.value=S.draft.chance||'';break;
     case 'name':S.name=v;break;
     case 'notes':S.notes=v;break;
-    case 'chapitre':S.chapitre=Math.max(1,num(v)||1);document.querySelectorAll('.js-chap').forEach(function(n){n.textContent=S.chapitre});break;
-    case 'target':S.target=v===''?'':Math.max(0,num(v));break;
+    case 'chapitre':S.chapitre=clamp(num(v)||1,1,9999);document.querySelectorAll('.js-chap').forEach(function(n){n.textContent=S.chapitre});break;
+    case 'target':S.target=v===''?'':clamp(num(v),0,99);break;
     case 'en.name':S.combat.name=v;break;
-    case 'en.pv':S.combat.pv=Math.max(0,num(v));if(!S.combat.active)S.combat.pvMax=S.combat.pv;break;
+    case 'en.pv':S.combat.pv=clamp(num(v),0,9999);if(!S.combat.active)S.combat.pvMax=S.combat.pv;break;
     case 'en.dex':S.combat.dex=clamp(num(v),1,20);break;
-    case 'en.bonus':S.combat.bonus=num(v);break;
-    case 'boulons':S.boulons=Math.max(0,num(v));break;
+    case 'en.bonus':S.combat.bonus=clamp(num(v),-20,20);break;
+    case 'boulons':S.boulons=clamp(num(v),0,999999);break;
     case 'bourse':S.bourse=!!v;break;
     case 'weapon':S.weapon=v||null;break;
     case 'form.name':ui.form.name=v;persist=false;break;
     case 'form.kind':ui.form.kind=v;persist=false;break;
     case 'form.bonus':ui.form.bonus=v;persist=false;break;
-    case 'fx.talent':S.talent=v;break;
-    case 'fx.mode':S.mode=v;break;
+    case 'fx.talent':S.talent=oneOf(v,TALENTS)||S.talent;break;
+    case 'fx.mode':S.mode=oneOf(v,MODES)||S.mode;break;
     case 'fx.pvMax':if(ev!=='change'||v==='')return true;S.pvMax=clamp(num(v),1,99);S.pv=Math.min(S.pv,S.pvMax);el.value=S.pvMax;break;
     case 'fx.chanceInit':if(ev!=='change'||v==='')return true;S.chanceInit=clamp(num(v),0,99);el.value=S.chanceInit;break;
     case 'fx.dex':if(ev!=='change'||v==='')return true;S.dex=clamp(num(v),1,20);el.value=S.dex;break;
@@ -1182,7 +1294,9 @@ document.addEventListener('change',function(e){
   var f=e.target.dataset&&e.target.dataset.f;
   if(!f)return;
   fieldSet(f,e.target,'change');
-  if(RERENDER[f])render();else renderHeader();
+  if(VALOF[f])e.target.value=VALOF[f]();
+  if(ui.confirm){ui.confirm=null;laterRender();return}
+  if(RERENDER[f])laterRender();else renderHeader();
 });
 document.addEventListener('toggle',function(e){
   if(e.target&&e.target.id==='fix')ui.fixOpen=e.target.open;
@@ -1194,9 +1308,14 @@ setStatus();
 document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')flush()});
 window.addEventListener('pagehide',flush);
 $('#import-file').addEventListener('change',function(e){importFile(e.target.files&&e.target.files[0])});
-if(ui.loading){ui.loading=false;render()}
 resetUndo();
 checkPersist();
+if(corrupt)flash('La fiche enregistrée était illisible. Elle a été mise de côté : importez votre dernier export.');
+
+/* Entrée dans le nom d'un objet = « Ajouter à la besace ». */
+document.addEventListener('keydown',function(e){
+  if(e.key==='Enter'&&!e.isComposing&&e.target&&e.target.dataset&&(e.target.dataset.f==='form.name'||e.target.dataset.f==='form.bonus')){e.preventDefault();act('item-add',e.target)}
+});
 
 /* Ctrl+Z (ou Cmd+Z) hors des champs de saisie annule la dernière action. */
 document.addEventListener('keydown',function(e){
@@ -1212,11 +1331,11 @@ window.addEventListener('storage',function(e){
   if(e.key===KEY&&e.newValue){
     try{
       if(tmr){clearTimeout(tmr);tmr=null}
-      adopt(JSON.parse(e.newValue));resetUndo();ui.loading=false;ui.confirm=null;
-      render();flash('Fiche mise à jour depuis un autre onglet.');
+      adopt(JSON.parse(e.newValue));resetUndo();ui.confirm=null;ui.pendingImport=null;
+      safeRender();flash('Fiche mise à jour depuis un autre onglet.');
     }catch(err){}
-  }else if(e.key===KEY_META){META=lsGet(KEY_META)||{};setStatus();render()}
-  else if(e.key===KEY_BACKUP){render()}
+  }else if(e.key===KEY_META){META=lsGet(KEY_META)||{};setStatus();safeRender()}
+  else if(e.key===KEY_BACKUP){safeRender()}
 });
 
 /* Hors ligne : service worker (uniquement en HTTPS ou en local). */
