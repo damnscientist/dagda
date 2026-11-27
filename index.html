@@ -55,6 +55,9 @@ body{
 }
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
 .app{max-width:1120px;margin:0 auto;padding-bottom:88px}
+.foot{margin-top:24px;padding-top:12px;border-top:2px dashed var(--line);font-size:12px;color:var(--muted);line-height:1.5}
+.foot p{margin:0}
+.foot a{color:var(--ink)}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 
 .top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding-bottom:6px}
@@ -212,7 +215,7 @@ details.fix[open] summary{margin-bottom:10px}
 <div class="app">
   <header class="top">
     <div>
-      <h1 class="logo">La Saga de Dagda</h1>
+      <h1 class="logo">Feuille de Dagda</h1>
       <p class="sub" id="head-sub"></p>
     </div>
     <button class="status" id="status" data-a="sync" type="button"></button>
@@ -265,6 +268,11 @@ details.fix[open] summary{margin-bottom:10px}
     <section class="panel" id="p-combat" data-tab="combat" aria-label="Combat"></section>
     <section class="panel" id="p-sac" data-tab="sac" aria-label="Sac et sauvegardes"></section>
   </main>
+
+  <footer class="foot">
+    <p>Outil non officiel, réalisé par un lecteur, sans lien avec les auteurs ni l’éditeur.
+    <cite>La Saga de Dagda</cite> est la propriété de ses auteurs : <a href="https://www.lasagadedagda.fr/" rel="noopener">lasagadedagda.fr</a>.</p>
+  </footer>
 </div>
 
 <nav class="tabs" aria-label="Volets">

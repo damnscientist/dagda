@@ -16,6 +16,10 @@ puis ouvrir <http://localhost:8000>.
 
 La fiche est enregistrée dans le navigateur (`localStorage`). Pour la sauvegarder ou la passer sur un autre appareil, utiliser **Sac → Données → Exporter la fiche (.json)**, puis **Importer une fiche…** de l'autre côté.
 
+## Avertissement
+
+Outil non officiel, réalisé par un lecteur, sans lien avec les auteurs ni l'éditeur de *La Saga de Dagda*. La série, son titre et ses textes sont la propriété de leurs auteurs : <https://www.lasagadedagda.fr/>.
+
 ## Licences
 
 Polices Bungee Shade, Domine et Poppins : SIL Open Font License 1.1 (voir `fonts/OFL-*.txt`).
