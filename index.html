@@ -1,0 +1,1022 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Feuille de Dagda</title>
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+/* Mise en page : constantes collantes en haut (PV, Chance, Dextérité, Boulons), puis quatre volets
+   (Fiche, Dés, Combat, Sac) en onglets sur mobile et en grille 2×2 sur grand écran.
+   Esprit : encre sur papier froid, contours épais et ombres portées pleines comme les titres
+   isométriques du livre, rose du dragon du marque-page en accent. */
+:root{
+  --bg:#e4e7ec; --surface:#f3f5f8; --surface-2:#e8ebf1;
+  --ink:#131a35; --muted:#566079; --line:#bcc3d1; --shade:#a9b1c5;
+  --accent:#c8445f; --accent-ink:#ffffff;
+  --good:#2b7a57; --warn:#8a5608; --bad:#b4302c; --bad-ink:#ffffff;
+  --die-bg:#f8f8f4; --die-pip:#131a35;
+  --font-body:'Poppins',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --font-term:'Domine',Georgia,'Times New Roman',serif;
+  --font-display:'Bungee Shade',Impact,'Arial Black',sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0c1127; --surface:#151c3b; --surface-2:#1d2652;
+    --ink:#eaeefb; --muted:#9ba5ca; --line:#2c3768; --shade:#050817;
+    --accent:#f0809a; --accent-ink:#1b0d14;
+    --good:#5fc79a; --warn:#e3b04e; --bad:#ff7d78; --bad-ink:#1c0b0b;
+    --die-bg:#f1f2f8; --die-pip:#141a36;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0c1127; --surface:#151c3b; --surface-2:#1d2652;
+  --ink:#eaeefb; --muted:#9ba5ca; --line:#2c3768; --shade:#050817;
+  --accent:#f0809a; --accent-ink:#1b0d14;
+  --good:#5fc79a; --warn:#e3b04e; --bad:#ff7d78; --bad-ink:#1c0b0b;
+  --die-bg:#f1f2f8; --die-pip:#141a36;
+  color-scheme:dark;
+}
+
+*{box-sizing:border-box}
+html{padding-top:env(safe-area-inset-top,0px)}
+body{margin:0}
+img{max-width:100%}
+[hidden]{display:none!important}
+html{scroll-padding-top:150px;scroll-padding-bottom:84px}
+body{
+  font-family:var(--font-body); font-size:14px; line-height:1.5;
+  background:var(--bg); color:var(--ink);
+  padding-block:12px 0;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+.app{max-width:1120px;margin:0 auto;padding-bottom:88px}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding-bottom:6px}
+.top>div{min-width:0}
+h1.logo{font-family:var(--font-display);font-weight:400;font-size:clamp(20px,6.2vw,34px);line-height:1.05;margin:0;letter-spacing:.01em;text-wrap:balance}
+.sub{margin:6px 0 0;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.status{font:inherit;font-size:12px;color:var(--muted);white-space:nowrap;padding:6px 0;background:none;border:0;cursor:default}
+.status.push{color:var(--warn);font-weight:600;cursor:pointer;text-decoration:underline}
+
+.term{font-family:var(--font-term);font-weight:700;text-transform:uppercase;letter-spacing:.04em;font-size:11px}
+.small{font-size:12.5px;color:var(--muted);line-height:1.45}
+.cap{font-size:11px;color:var(--muted);line-height:1.2}
+
+/* Constantes */
+.vitals{display:none;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding-block:8px 12px}
+body.created .vitals{display:grid}
+.vt{background:var(--surface);border:2px solid var(--ink);border-radius:6px;padding:5px 5px 5px;box-shadow:3px 3px 0 var(--shade);min-width:0;display:flex;flex-direction:column;gap:2px}
+.vt .val{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2;white-space:nowrap}
+.vt.zero{border-color:var(--bad)}
+.bar{height:6px;background:var(--surface-2);border:1px solid var(--line);border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--good);transition:width .25s}
+.bar i[data-s="w"]{background:var(--warn)}
+.bar i[data-s="b"]{background:var(--bad)}
+.ctl{display:flex;gap:4px;margin-top:auto}
+.mini{flex:1;min-width:0;height:40px;border:2px solid var(--ink);border-radius:5px;background:var(--bg);color:var(--ink);font:700 16px/1 var(--font-body);cursor:pointer;padding:0}
+.mini:hover{background:var(--surface-2)}
+.mini:active{transform:translateY(1px)}
+
+.vt .term{font-size:10.5px;letter-spacing:.02em;overflow-wrap:anywhere}
+@media (max-width:520px){.vt .cap{display:none}}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.btn.primary.armed{outline:3px solid var(--ink);outline-offset:2px}
+
+/* Volets */
+.panels{display:block}
+.panel{display:none;min-width:0}
+.panel.on{display:block}
+.card{background:var(--surface);border:2px solid var(--ink);border-radius:8px;box-shadow:4px 4px 0 var(--shade);padding:14px 14px 16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.card+.card{margin-top:18px}
+.h{font:700 14px/1.2 var(--font-body);text-transform:uppercase;letter-spacing:.07em;margin:0}
+.lead{margin:0;color:var(--muted)}
+
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(4,1fr);background:var(--surface);border-top:2px solid var(--ink);padding:0 max(16px,env(safe-area-inset-left,0px)) env(safe-area-inset-bottom,0px) max(16px,env(safe-area-inset-right,0px))}
+.tabs button{min-height:54px;border:0;border-top:4px solid transparent;margin-top:-2px;background:transparent;color:var(--muted);font:600 12px var(--font-body);letter-spacing:.05em;text-transform:uppercase;cursor:pointer}
+.tabs button[aria-current="page"]{color:var(--ink);border-top-color:var(--accent)}
+
+@media (min-width:1000px){
+  .panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+  .panel{display:block}
+  .tabs{display:none}
+  .app{padding-bottom:32px}
+}
+
+/* Contrôles */
+.btn{font:600 13px/1.1 var(--font-body);min-height:42px;padding:0 14px;border:2px solid var(--ink);border-radius:6px;background:var(--surface);color:var(--ink);cursor:pointer;box-shadow:2px 2px 0 var(--shade);transition:transform .08s,box-shadow .08s}
+.btn:hover{background:var(--surface-2)}
+.btn:active{transform:translate(2px,2px);box-shadow:none}
+.btn.primary{background:var(--accent);color:var(--accent-ink)}
+.btn.primary:hover{filter:brightness(1.06)}
+.btn.danger{border-color:var(--bad);color:var(--bad)}
+.btn.danger.armed{background:var(--bad);color:var(--bad-ink)}
+.btn.sq{min-width:42px;padding:0}
+.btn.big{min-height:48px;font-size:14px}
+.btn:disabled{opacity:.45;cursor:not-allowed;box-shadow:none;transform:none}
+.btnrow{display:flex;flex-wrap:wrap;gap:8px}
+input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:6px;padding:8px 10px;min-height:42px;min-width:0}
+input:focus,select:focus,textarea:focus{border-color:var(--ink);outline:none}
+input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+textarea{width:100%;resize:vertical;min-height:84px}
+.fld{display:flex;flex-direction:column;gap:4px;min-width:0}
+.fld input,.fld select{width:100%}
+input.num{width:72px;text-align:center;font-variant-numeric:tabular-nums}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.stepper{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.chk{display:flex;align-items:center;gap:8px;font-weight:500}
+.chk input{width:20px;height:20px;min-height:0;accent-color:var(--accent)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:600 12px var(--font-body);padding:4px 10px;border:2px solid var(--ink);border-radius:999px}
+
+/* Création */
+.step{display:flex;gap:8px;align-items:center;font:600 14px/1.3 var(--font-body);margin:6px 0 0}
+.step b{display:inline-grid;place-items:center;width:24px;height:24px;border:2px solid var(--ink);border-radius:50%;font-size:12px}
+.opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.opt{text-align:left;display:flex;flex-direction:column;gap:4px;padding:10px;border:2px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font:inherit;cursor:pointer}
+.opt:hover{border-color:var(--muted)}
+.opt[aria-pressed="true"]{border-color:var(--ink);background:var(--surface-2);box-shadow:inset 0 0 0 2px var(--accent)}
+.stat-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:10px;border:2px solid var(--line);border-radius:6px}
+.stat-row .lbl{flex:1 1 140px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.dice-slot{display:inline-flex;gap:4px;min-width:0}
+.fixed-val{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.kv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.kv>div{border:2px solid var(--line);border-radius:6px;padding:8px;display:flex;flex-direction:column;gap:2px}
+.kv b{font-size:20px;font-variant-numeric:tabular-nums}
+details.fix{border:2px solid var(--line);border-radius:6px;padding:8px 10px}
+details.fix summary{cursor:pointer;font-weight:600}
+details.fix[open] summary{margin-bottom:10px}
+
+/* Dés */
+.die{width:46px;height:46px;border:2px solid var(--ink);border-radius:9px;background:var(--die-bg);display:inline-grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:6px;box-shadow:2px 2px 0 var(--shade);flex:none}
+.die i{align-self:center;justify-self:center;width:8px;height:8px;border-radius:50%;background:transparent}
+.die i.on{background:var(--die-pip)}
+.die.sm{width:30px;height:30px;padding:4px;border-radius:6px;box-shadow:none}
+.die.sm i{width:5px;height:5px}
+.die.fresh{animation:tumble .55s cubic-bezier(.3,.7,.3,1)}
+@keyframes tumble{0%{transform:rotate(-200deg) scale(.55);opacity:.2}60%{transform:rotate(14deg) scale(1.08)}100%{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.die.fresh{animation:none}.bar i{transition:none}}
+.result{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:12px;border:2px dashed var(--line);border-radius:6px}
+.dice-row{display:flex;gap:8px;flex-wrap:wrap}
+.total{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.total .big{font-size:40px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.verdict{font-weight:600}
+.verdict.ok{color:var(--good)}
+.verdict.ko{color:var(--bad)}
+.chance-box{display:flex;flex-direction:column;gap:8px;padding:10px;border:2px solid var(--line);border-radius:6px}
+.log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;max-height:230px;overflow:auto;font-size:13px}
+.log li{padding:5px 0;border-bottom:1px dashed var(--line);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.log li:last-child{border-bottom:0}
+.empty{color:var(--muted);font-size:13px;margin:0}
+
+/* Combat */
+.duel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.side{border:2px solid var(--line);border-radius:6px;padding:8px 10px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.side b{font-size:22px;font-variant-numeric:tabular-nums}
+.side .term{overflow-wrap:anywhere}
+.who{font-weight:700;overflow-wrap:anywhere}
+.who.enemy{color:var(--bad)}
+
+/* Sac */
+.items{list-style:none;margin:0;padding:0}
+.items li{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px dashed var(--line);flex-wrap:wrap}
+.items li:last-child{border-bottom:0}
+.items .nm{flex:1 1 120px;min-width:0;overflow-wrap:anywhere;font-weight:500}
+.s{display:inline-grid;place-items:center;width:18px;height:18px;border:1.5px solid var(--ink);border-radius:3px;font:700 12px/1 var(--font-term)}
+.s.off{border-color:transparent}
+.tag{font-size:11.5px;font-weight:600;padding:2px 8px;border:1.5px solid var(--line);border-radius:999px;white-space:nowrap}
+.tag.on{border-color:var(--ink)}
+.slots{display:flex;gap:6px}
+.slot{width:26px;height:10px;border:2px solid var(--ink);border-radius:2px;background:transparent}
+.slot.used{background:var(--accent)}
+.warn-note{margin:0;font-size:12.5px;color:var(--warn);font-weight:500}
+
+.banner{border:2px solid var(--bad);background:var(--surface);border-radius:6px;padding:10px 12px;margin-bottom:14px;display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap}
+.banner:empty{display:none}
+.banner p{margin:0;flex:1 1 220px}
+.banner b{color:var(--bad)}
+
+.toast{position:fixed;left:50%;bottom:calc(70px + env(safe-area-inset-bottom,0px));transform:translate(-50%,16px);opacity:0;pointer-events:none;background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:6px;font-weight:500;max-width:min(92vw,420px);z-index:20;transition:opacity .2s,transform .2s;text-align:center}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+@media (min-width:1000px){.toast{bottom:28px}}
+@media (prefers-reduced-motion:reduce){.toast{transition:none}}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <header class="top">
+    <div>
+      <h1 class="logo">La Saga de Dagda</h1>
+      <p class="sub" id="head-sub"></p>
+    </div>
+    <button class="status" id="status" data-a="sync" type="button"></button>
+  </header>
+
+  <section class="vitals" id="vitals" aria-label="Constantes du personnage">
+    <div class="vt" id="vt-pv">
+      <span class="term" title="Points de vie">PV</span>
+      <div class="val" id="v-pv">0/0</div>
+      <div class="bar"><i id="v-bar" data-s="g"></i></div>
+      <div class="ctl">
+        <button class="mini" data-a="vit" data-k="pv" data-d="-1" aria-label="Retirer 1 point de vie">−</button>
+        <button class="mini" data-a="vit" data-k="pv" data-d="1" aria-label="Ajouter 1 point de vie">+</button>
+      </div>
+    </div>
+    <div class="vt">
+      <span class="term">Chance</span>
+      <div class="val" id="v-ch">0</div>
+      <span class="cap" id="v-ch-cap">réserve</span>
+      <div class="ctl">
+        <button class="mini" data-a="vit" data-k="chance" data-d="-1" aria-label="Retirer 1 point de chance">−</button>
+        <button class="mini" data-a="vit" data-k="chance" data-d="1" aria-label="Ajouter 1 point de chance">+</button>
+      </div>
+    </div>
+    <div class="vt">
+      <span class="term">Dextérité</span>
+      <div class="val" id="v-dex">7</div>
+      <span class="cap">2d6 ≤ valeur</span>
+      <div class="ctl">
+        <button class="mini" data-a="vit" data-k="dex" data-d="-1" aria-label="Retirer 1 point de dextérité">−</button>
+        <button class="mini" data-a="vit" data-k="dex" data-d="1" aria-label="Ajouter 1 point de dextérité">+</button>
+      </div>
+    </div>
+    <div class="vt">
+      <span class="term">Boulons</span>
+      <div class="val" id="v-bo">0</div>
+      <span class="cap" id="v-bo-cap">bourse</span>
+      <div class="ctl">
+        <button class="mini" data-a="vit" data-k="boulons" data-d="-1" aria-label="Retirer 1 boulon">−</button>
+        <button class="mini" data-a="vit" data-k="boulons" data-d="1" aria-label="Ajouter 1 boulon">+</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="banner" class="banner" role="status"></div>
+
+  <main class="panels">
+    <section class="panel" id="p-fiche" data-tab="fiche" aria-label="Fiche du personnage"></section>
+    <section class="panel" id="p-des" data-tab="des" aria-label="Lancer de dés"></section>
+    <section class="panel" id="p-combat" data-tab="combat" aria-label="Combat"></section>
+    <section class="panel" id="p-sac" data-tab="sac" aria-label="Sac et sauvegardes"></section>
+  </main>
+</div>
+
+<nav class="tabs" aria-label="Volets">
+  <button data-a="tab" data-v="fiche">Fiche</button>
+  <button data-a="tab" data-v="des">Dés</button>
+  <button data-a="tab" data-v="combat">Combat</button>
+  <button data-a="tab" data-v="sac">Sac</button>
+</nav>
+<input type="file" id="import-file" accept="application/json,.json" hidden>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="live" class="sr-only" aria-live="polite"></div>
+
+<script>
+(function(){
+'use strict';
+
+/* ---------- Données du livre ---------- */
+var TALENTS=[
+  {id:'instinct',nom:'Instinct',txt:'Écouter ses sens et son intuition pour sentir la meilleure décision.'},
+  {id:'herbologie',nom:'Herbologie',txt:'Connaître la magie naturelle des plantes.'},
+  {id:'discretion',nom:'Discrétion',txt:'Se faufiler sans être vu, sans faire bouger l’air.'},
+  {id:'persuasion',nom:'Persuasion',txt:'Convaincre en quelques phrases et éviter bien des conflits.'},
+  {id:'observation',nom:'Observation',txt:'Repérer ce qui compte vraiment autour de soi.'},
+  {id:'doigts',nom:'Doigts agiles',txt:'Compétences de voleur à la tire, de bateleur, de sculpteur.'},
+  {id:'empratique',nom:'Empratique',txt:'Ressentir exactement ce que ressent une autre personne.'}
+];
+var MODES=[
+  {id:'narratif',nom:'Narratif',txt:'La plupart des combats se règlent d’un choix, jusqu’à 5 adversaires à la fois.'},
+  {id:'simplifie',nom:'Simplifié',txt:'Toutes les règles, avec 3 sauvegardes.'},
+  {id:'mortel',nom:'Mortel',txt:'Si vous mourez, vous perdez armes et équipement et repartez au chapitre 1.'}
+];
+var MAX_SAVES=3;
+
+/* ---------- Utilitaires ---------- */
+var $=function(s){return document.querySelector(s)};
+var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+function d6(){var a=new Uint8Array(1);do{crypto.getRandomValues(a)}while(a[0]>=252);return a[0]%6+1}
+function rollN(n){var r=[];for(var i=0;i<n;i++)r.push(d6());return r}
+function sum(a){return a.reduce(function(x,y){return x+y},0)}
+function clamp(v,lo,hi){return Math.min(hi,Math.max(lo,v))}
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
+function fmtB(b){return (b>=0?'+':'−')+Math.abs(b)}
+var PIPS={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
+function die(v,cls){
+  v=clamp(v|0,1,6);
+  var h='';for(var i=0;i<9;i++)h+='<i class="'+(PIPS[v].indexOf(i)>-1?'on':'')+'"></i>';
+  return '<span class="die '+(cls||'')+'" role="img" aria-label="dé '+v+'">'+h+'</span>';
+}
+function talentOf(id){return TALENTS.filter(function(t){return t.id===id})[0]}
+function modeOf(id){return MODES.filter(function(m){return m.id===id})[0]}
+
+/* ---------- État ---------- */
+var KEY='dagda-fiche-v1';
+function blank(){return {
+  updatedAt:0,dev:'',created:false,
+  draft:{name:'',talent:null,pvDice:null,pvMax:0,chanceDie:null,chance:0,mode:null},
+  name:'',talent:null,mode:'simplifie',pvMax:0,pv:0,chanceInit:0,chance:0,dex:7,
+  chapitre:1,boulons:0,bourse:false,notes:'',
+  items:[],weapon:null,saves:[],
+  combat:{name:'',pv:8,pvMax:8,dex:7,bonus:0,active:false,turn:'you',hist:[]},
+  last:null,target:'',log:[]
+}}
+var S=blank();
+function nn(v,def,lo,hi){v=Math.round(+v);return isFinite(v)?clamp(v,lo,hi):def}
+function ss(v,max){return typeof v==='string'?v.slice(0,max):''}
+function oneOf(v,list){return list.some(function(x){return x.id===v})?v:null}
+function cleanId(v){return typeof v==='string'&&/^[A-Za-z0-9_-]{1,40}$/.test(v)?v:null}
+function cleanDice(a,n){
+  if(!Array.isArray(a)||a.length!==n)return null;
+  return a.map(function(x){return nn(x,1,1,6)});
+}
+function cleanItems(a){
+  if(!Array.isArray(a))return [];
+  return a.slice(0,200).map(function(it){
+    if(!it||typeof it!=='object')return null;
+    var id=cleanId(it.id);if(!id)return null;
+    var kind=it.kind==='arme'?'arme':'objet';
+    return {id:id,name:ss(it.name,50),kind:kind,bonus:kind==='arme'?nn(it.bonus,0,-20,20):0};
+  }).filter(Boolean);
+}
+function cleanHist(e){
+  if(!e||typeof e!=='object')return null;
+  var dice=cleanDice(e.dice,2);if(!dice)return null;
+  var h={who:e.who==='enemy'?'enemy':'you',dice:dice,tot:sum(dice),dex:nn(e.dex,7,1,20),hit:e.hit===true,
+    enPv:nn(e.enPv,0,0,9999),myPv:nn(e.myPv,0,0,999),enBefore:nn(e.enBefore,0,0,9999),luck:nn(e.luck,0,0,99)};
+  if(h.hit){h.dd=nn(e.dd,1,1,6);h.bonus=nn(e.bonus,0,-20,20);h.dmg=Math.max(1,1+h.dd+h.bonus)}
+  return h;
+}
+function cleanLast(l){
+  if(!l||typeof l!=='object')return null;
+  var kind=l.kind==='dex'?'dex':'free';
+  var n=kind==='dex'?2:(l.n===1?1:2);
+  var dice=cleanDice(l.dice,n);if(!dice)return null;
+  var o={kind:kind,n:n,dice:dice,total:sum(dice)};
+  if(kind==='dex')o.limit=nn(l.limit,7,1,20);
+  else o.target=l.target?(nn(l.target,0,1,99)||null):null;
+  return o;
+}
+function adopt(d){
+  var b=blank();
+  if(!d||typeof d!=='object')d={};
+  var dr=d.draft&&typeof d.draft==='object'?d.draft:{};
+  var cb=d.combat&&typeof d.combat==='object'?d.combat:{};
+  b.updatedAt=Math.max(0,+d.updatedAt||0);b.dev=ss(d.dev,40);
+  b.created=d.created===true;
+  b.draft={name:ss(dr.name,40),talent:oneOf(dr.talent,TALENTS),pvDice:cleanDice(dr.pvDice,2),pvMax:nn(dr.pvMax,0,0,999),
+    chanceDie:dr.chanceDie?nn(dr.chanceDie,1,1,6):null,chance:nn(dr.chance,0,0,6),mode:oneOf(dr.mode,MODES)};
+  b.name=ss(d.name,40);b.talent=oneOf(d.talent,TALENTS);b.mode=oneOf(d.mode,MODES)||'simplifie';
+  b.pvMax=nn(d.pvMax,0,0,99);b.pv=nn(d.pv,0,0,b.pvMax);
+  b.chanceInit=nn(d.chanceInit,0,0,99);b.chance=nn(d.chance,0,0,99);b.dex=nn(d.dex,7,1,20);
+  b.chapitre=nn(d.chapitre,1,1,9999);b.boulons=nn(d.boulons,0,0,999999);b.bourse=d.bourse===true;
+  b.notes=ss(d.notes,20000);
+  b.items=cleanItems(d.items);
+  b.weapon=b.items.some(function(i){return i.id===d.weapon&&i.kind==='arme'})?d.weapon:null;
+  b.saves=(Array.isArray(d.saves)?d.saves:[]).slice(0,MAX_SAVES).map(function(sv){
+    return sv&&typeof sv==='object'?{chapitre:nn(sv.chapitre,1,1,9999),items:cleanItems(sv.items),at:Math.max(0,+sv.at||0)}:null;
+  }).filter(Boolean);
+  b.combat={name:ss(cb.name,40),pv:nn(cb.pv,8,0,9999),pvMax:nn(cb.pvMax,8,1,9999),dex:nn(cb.dex,7,1,20),bonus:nn(cb.bonus,0,-20,20),
+    active:cb.active===true,turn:cb.turn==='enemy'?'enemy':'you',
+    hist:(Array.isArray(cb.hist)?cb.hist:[]).slice(0,14).map(cleanHist).filter(Boolean)};
+  b.last=cleanLast(d.last);
+  b.target=(d.target===''||d.target==null)?'':nn(d.target,'',0,99);
+  b.log=(Array.isArray(d.log)?d.log:[]).slice(0,30).map(function(t){return ss(t,200)});
+  S=b;
+}
+var ui={tab:'fiche',confirm:null,fresh:null,want:null,form:{name:'',kind:'arme',bonus:1},loading:true,fixOpen:false};
+
+try{var j=localStorage.getItem(KEY);if(j){adopt(JSON.parse(j));if(S.created)ui.loading=false}}catch(e){}
+
+/* ---------- Persistance ---------- */
+/* Version auto-hébergée : la fiche vit dans le stockage du navigateur (localStorage).
+   Pour passer d'un appareil à l'autre, on exporte et on importe un fichier .json. */
+var DEVICE=uid(),tmr=null,storeOk=true;
+function setStatus(){
+  var el=$('#status');
+  el.textContent=storeOk?'Enregistré sur cet appareil':'Enregistrement impossible dans ce navigateur';
+  el.classList.toggle('push',!storeOk);
+}
+function cacheLocal(){try{localStorage.setItem(KEY,JSON.stringify(S));storeOk=true}catch(e){storeOk=false}setStatus()}
+function save(){
+  S.updatedAt=Date.now();S.dev=DEVICE;
+  clearTimeout(tmr);tmr=setTimeout(function(){tmr=null;cacheLocal()},150);
+}
+function flush(){if(tmr){clearTimeout(tmr);tmr=null}cacheLocal()}
+
+/* ---------- Export / import JSON ---------- */
+var FORMAT='dagda-fiche',FORMAT_V=1;
+function stamp(){var d=new Date(),z=function(n){return String(n).padStart(2,'0')};return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+'_'+z(d.getHours())+'h'+z(d.getMinutes())}
+function slug(s){return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'').toLowerCase()}
+function exportJSON(){
+  flush();
+  var payload={format:FORMAT,version:FORMAT_V,exportedAt:new Date().toISOString(),fiche:JSON.parse(JSON.stringify(S))};
+  var blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='dagda-'+(slug(S.name)||'fiche')+'-'+stamp()+'.json';
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(a.href)},2000);
+  flash('Fiche exportée.');
+}
+/* Accepte le format exporté ({format, version, fiche}) ou une fiche brute. */
+function importText(txt){
+  var d;
+  try{d=JSON.parse(txt)}catch(e){flash('Ce fichier n’est pas un JSON valide.');return}
+  if(d&&typeof d==='object'&&d.format===FORMAT){
+    if(+d.version>FORMAT_V){flash('Ce fichier vient d’une version plus récente de la feuille.');return}
+    d=d.fiche;
+  }
+  if(!d||typeof d!=='object'||!('created' in d||'draft' in d||'pvMax' in d)){flash('Ce fichier ne contient pas de fiche de Dagda.');return}
+  adopt(d);
+  S.updatedAt=Date.now();S.dev=DEVICE;
+  ui.loading=false;ui.confirm=null;ui.want=null;
+  flush();render();
+  flash('Fiche importée'+(S.name?' : '+S.name:'')+'.');
+}
+function importFile(file){
+  if(!file)return;
+  if(file.size>2e6){flash('Fichier trop volumineux pour une fiche.');return}
+  var r=new FileReader();
+  r.onload=function(){importText(String(r.result))};
+  r.onerror=function(){flash('Lecture du fichier impossible.')};
+  r.readAsText(file);
+}
+
+/* ---------- Gestion du journal et des messages ---------- */
+function announce(t){var l=$('#live');if(l)l.textContent=t}
+function logAdd(t){S.log.unshift(t);if(S.log.length>30)S.log.length=30;announce(t)}
+var ft=null;
+function flash(m){var t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(ft);ft=setTimeout(function(){t.classList.remove('on')},5000)}
+function weaponBonus(){var w=S.items.filter(function(i){return i.id===S.weapon})[0];return w?w.bonus:0}
+function latestSave(){return S.saves.length?S.saves[S.saves.length-1]:null}
+
+/* ---------- Constantes (mises à jour sur place pour ne jamais remplacer un bouton) ---------- */
+function updateVitals(){
+  var r=S.pvMax?S.pv/S.pvMax:0;
+  $('#v-pv').textContent=S.pv+'/'+S.pvMax;
+  var bar=$('#v-bar');bar.style.width=Math.round(clamp(r,0,1)*100)+'%';
+  bar.dataset.s=r>.5?'g':r>.25?'w':'b';
+  $('#vt-pv').classList.toggle('zero',S.pv<=0);
+  $('#v-ch').textContent=S.chance;
+  $('#v-ch-cap').textContent='départ '+S.chanceInit;
+  $('#v-dex').textContent=S.dex;
+  $('#v-bo').textContent=S.boulons;
+  $('#v-bo-cap').textContent=S.bourse?'bourse ok':'sans bourse';
+  var k1=$('#kv-pv'),k2=$('#kv-ch'),k3=$('#kv-dex');
+  if(k1)k1.textContent=S.pvMax;if(k2)k2.textContent=S.chanceInit;if(k3)k3.textContent=S.dex;
+  document.body.classList.toggle('created',S.created);
+}
+function renderHeader(){
+  var t;
+  if(!S.created)t='Création du personnage';
+  else{
+    var ta=talentOf(S.talent),mo=modeOf(S.mode);
+    t=(S.name||'Apprenti')+' · '+(ta?ta.nom:'')+' · mode '+(mo?mo.nom.toLowerCase():'')+' · chapitre '+S.chapitre;
+  }
+  $('#head-sub').textContent=t;
+}
+function applyTab(){
+  document.querySelectorAll('.panel').forEach(function(p){p.classList.toggle('on',p.dataset.tab===ui.tab)});
+  document.querySelectorAll('.tabs button').forEach(function(b){
+    if(b.dataset.v===ui.tab)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+  });
+}
+
+/* ---------- Bandeau 0 PV ---------- */
+function bannerHTML(){
+  if(!S.created||S.pv>0)return '';
+  var ls=latestSave();
+  if(S.mode==='mortel'){
+    return '<p><b>0 point de vie.</b> En mode mortel, vous perdez vos armes et votre équipement et vous reprenez le livre au chapitre 1. Le livre ne précise pas le reste : ici, PV remis au maximum, boulons et bourse conservés.</p>'+
+      '<button class="btn danger'+(ui.confirm==='death'?' armed':'')+'" data-a="death">'+(ui.confirm==='death'?'Confirmer la mort ?':'Appliquer la mort')+'</button>';
+  }
+  if(S.mode==='simplifie'){
+    if(ls)return '<p><b>0 point de vie.</b> Reprenez depuis votre sauvegarde la plus récente (chapitre '+ls.chapitre+').</p>'+
+      '<button class="btn danger'+(ui.confirm==='restore'?' armed':'')+'" data-a="restore">'+(ui.confirm==='restore'?'Confirmer la reprise ?':'Reprendre la sauvegarde')+'</button>';
+    return '<p><b>0 point de vie</b> et aucune sauvegarde. Suivez les indications du livre.</p>';
+  }
+  return '<p><b>0 point de vie.</b> Suivez les indications du livre.</p>';
+}
+
+/* ---------- Volet Fiche ---------- */
+function loadingHTML(){return '<div class="card"><p class="empty">Ouverture de la fiche…</p></div>'}
+
+function ficheHTML(){
+  return S.created?sheetHTML():creationHTML();
+}
+function creationHTML(){
+  var D=S.draft;
+  var tal=TALENTS.map(function(t){
+    return '<button class="opt" data-a="pick-talent" data-id="'+t.id+'" aria-pressed="'+(D.talent===t.id)+'"><span class="term">'+t.nom+'</span><span class="small">'+t.txt+'</span></button>';
+  }).join('');
+  var mod=MODES.map(function(m){
+    return '<button class="opt" data-a="pick-mode" data-id="'+m.id+'" aria-pressed="'+(D.mode===m.id)+'"><span class="term">'+m.nom+'</span><span class="small">'+m.txt+'</span></button>';
+  }).join('');
+  var pvDice=D.pvDice?D.pvDice.map(function(v,i){return die(v,'sm'+(ui.fresh==='fiche-pv'?' fresh':''))}).join(''):'';
+  var chDice=D.chanceDie?die(D.chanceDie,'sm'+(ui.fresh==='fiche-ch'?' fresh':'')):'';
+  return '<div class="card">'+
+    '<h2 class="h">Création du personnage</h2>'+
+    '<p class="lead">Apprenti de l’Académie de Dagda, la veille de l’examen final : un talent, deux jets de dés, un mode de jeu.</p>'+
+    '<label class="fld"><span class="term">Nom (facultatif)</span><input type="text" data-f="draft.name" value="'+esc(D.name)+'" maxlength="40" autocomplete="off" placeholder="Votre Apprenti"></label>'+
+    '<h3 class="step"><b>1</b> Choisir un talent</h3><div class="opts">'+tal+'</div>'+
+    '<h3 class="step"><b>2</b> Lancer les caractéristiques</h3>'+
+    '<div class="stat-row"><div class="lbl"><span class="term">Points de vie max</span><span class="small">2d6 × 4, de 8 à 48</span></div>'+
+      '<span class="dice-slot">'+pvDice+'</span>'+
+      '<input class="num" type="number" inputmode="numeric" min="1" max="99" data-f="draft.pvMax" value="'+(D.pvMax||'')+'" placeholder="—" aria-label="Points de vie maximum">'+
+      '<button class="btn" data-a="roll-pv">Lancer</button></div>'+
+    '<div class="stat-row"><div class="lbl"><span class="term">Chance</span><span class="small">1d6, une réserve à dépenser</span></div>'+
+      '<span class="dice-slot">'+chDice+'</span>'+
+      '<input class="num" type="number" inputmode="numeric" min="1" max="6" data-f="draft.chance" value="'+(D.chance||'')+'" placeholder="—" aria-label="Chance">'+
+      '<button class="btn" data-a="roll-chance">Lancer</button></div>'+
+    '<div class="stat-row"><div class="lbl"><span class="term">Dextérité</span><span class="small">identique pour tous les Apprentis</span></div><span class="fixed-val">7</span></div>'+
+    '<p class="small" style="margin:0">Vous avez lancé vos vrais dés ? Saisissez directement vos valeurs dans les cases.</p>'+
+    '<h3 class="step"><b>3</b> Choisir le mode de jeu</h3><div class="opts">'+mod+'</div>'+
+    '<button class="btn primary big" data-a="start">Commencer l’aventure</button>'+
+  '</div>';
+}
+function sheetHTML(){
+  var ta=talentOf(S.talent),mo=modeOf(S.mode);
+  var tOpts=TALENTS.map(function(t){return '<option value="'+t.id+'"'+(S.talent===t.id?' selected':'')+'>'+t.nom+'</option>'}).join('');
+  var mOpts=MODES.map(function(m){return '<option value="'+m.id+'"'+(S.mode===m.id?' selected':'')+'>'+m.nom+'</option>'}).join('');
+  return '<div class="card">'+
+    '<h2 class="h">Fiche de personnage</h2>'+
+    '<label class="fld"><span class="term">Nom</span><input type="text" data-f="name" value="'+esc(S.name)+'" maxlength="40" autocomplete="off" placeholder="Votre Apprenti"></label>'+
+    '<div class="chips"><span class="chip">'+(ta?ta.nom:'')+'</span><span class="chip">Mode '+(mo?mo.nom.toLowerCase():'')+'</span></div>'+
+    '<p class="small" style="margin:0">'+(ta?ta.txt:'')+'</p>'+
+    '<div class="kv"><div><span class="term">PV max</span><b id="kv-pv">'+S.pvMax+'</b></div><div><span class="term">Chance départ</span><b id="kv-ch">'+S.chanceInit+'</b></div><div><span class="term">Dextérité</span><b id="kv-dex">'+S.dex+'</b></div></div>'+
+    '<div class="fld"><span class="term">Chapitre actuel</span><div class="stepper">'+
+      '<button class="btn sq" data-a="chap" data-d="-1" aria-label="Chapitre précédent">−</button>'+
+      '<input class="num" id="in-chap" type="number" inputmode="numeric" min="1" data-f="chapitre" value="'+S.chapitre+'" aria-label="Numéro du chapitre">'+
+      '<button class="btn sq" data-a="chap" data-d="1" aria-label="Chapitre suivant">+</button></div></div>'+
+    '<label class="fld"><span class="term">Notes d’aventure</span><textarea data-f="notes" maxlength="20000" placeholder="Indices, noms, codes, choix à retenir. Les plans restent dans votre carnet.">'+esc(S.notes)+'</textarea></label>'+
+    '<details class="fix" id="fix"'+(ui.fixOpen?' open':'')+'><summary>Corriger la fiche</summary>'+
+      '<div class="grid2">'+
+        '<label class="fld"><span class="term">Talent</span><select data-f="fx.talent">'+tOpts+'</select></label>'+
+        '<label class="fld"><span class="term">Mode</span><select data-f="fx.mode">'+mOpts+'</select></label>'+
+        '<label class="fld"><span class="term">PV max</span><input type="number" inputmode="numeric" min="1" max="99" data-f="fx.pvMax" value="'+S.pvMax+'"></label>'+
+        '<label class="fld"><span class="term">Chance de départ</span><input type="number" inputmode="numeric" min="0" max="99" data-f="fx.chanceInit" value="'+S.chanceInit+'"></label>'+
+        '<label class="fld"><span class="term">Dextérité</span><input type="number" inputmode="numeric" min="1" max="20" data-f="fx.dex" value="'+S.dex+'"></label>'+
+      '</div>'+
+      '<p class="small" style="margin:10px 0 0">Pour une erreur de saisie ou une caractéristique modifiée par le livre. Si le livre vous accorde plus de PV que le maximum, relevez le PV max ici.</p>'+
+    '</details>'+
+    '<button class="btn danger'+(ui.confirm==='reset'?' armed':'')+'" data-a="reset">'+(ui.confirm==='reset'?'Confirmer : tout effacer ?':'Nouveau personnage')+'</button>'+
+  '</div>';
+}
+
+/* ---------- Volet Dés ---------- */
+function desHTML(){
+  var L=S.last,fr=ui.fresh==='des'?' fresh':'';
+  var res='<p class="empty">Aucun jet pour le moment.</p>';
+  var chanceBox='';
+  if(L){
+    var verdict='';
+    if(L.kind==='dex'){
+      var ok=L.total<=L.limit;
+      verdict='<span class="verdict '+(ok?'ok':'ko')+'">'+(ok?'Réussi':'Raté')+' ('+L.total+(ok?' ≤ ':' > ')+L.limit+')</span>';
+    }else if(L.target){
+      var ok2=L.total>=L.target;
+      verdict='<span class="verdict '+(ok2?'ok':'ko')+'">'+(ok2?'Objectif '+L.target+' atteint':'Objectif '+L.target+' manqué de '+(L.target-L.total))+'</span>';
+    }
+    res='<div class="result"><div class="dice-row">'+L.dice.map(function(v){return die(v,fr)}).join('')+'</div>'+
+      '<div class="total"><span class="big">'+L.total+'</span>'+verdict+'</div></div>';
+    var lo=L.n,hi=6*L.n;
+    var want=ui.want==null?L.total:clamp(ui.want,lo,hi);
+    var cost=Math.abs(want-L.total);
+    var preset='';
+    if(L.kind==='free'&&L.target&&L.total<L.target&&L.target<=hi){
+      var c1=L.target-L.total;
+      preset='<button class="btn" data-a="chance-to" data-v="'+L.target+'"'+(c1>S.chance?' disabled':'')+'>Atteindre '+L.target+' (−'+c1+' Chance)</button>';
+    }else if(L.kind==='dex'&&L.total>L.limit&&L.limit>=lo){
+      var c2=L.total-L.limit;
+      preset='<button class="btn" data-a="chance-to" data-v="'+L.limit+'"'+(c2>S.chance?' disabled':'')+'>Réussir : régler sur '+L.limit+' (−'+c2+' Chance)</button>';
+    }
+    chanceBox='<div class="chance-box"><span class="term">Corriger avec la Chance · '+S.chance+' en réserve</span>'+
+      '<div class="stepper"><button class="btn sq" data-a="want" data-d="-1" aria-label="Résultat voulu moins un">−</button>'+
+      '<b style="min-width:2ch;text-align:center;font-size:20px">'+want+'</b>'+
+      '<button class="btn sq" data-a="want" data-d="1" aria-label="Résultat voulu plus un">+</button>'+
+      '<button class="btn primary" data-a="chance-apply"'+((cost===0||cost>S.chance)?' disabled':'')+'>Dépenser '+cost+' Chance</button></div>'+
+      (preset?'<div class="btnrow">'+preset+'</div>':'')+
+      '<p class="small" style="margin:0">Chaque point de Chance déplace le résultat d’un cran.</p></div>';
+  }
+  var log=S.log.length?'<ul class="log" tabindex="0" aria-label="Journal des jets">'+S.log.map(function(t){return '<li>'+esc(t)+'</li>'}).join('')+'</ul>':'<p class="empty">Le journal des jets apparaîtra ici.</p>';
+  return '<div class="card">'+
+    '<h2 class="h">Lancer de dés</h2>'+
+    '<div class="btnrow"><button class="btn primary big" data-a="roll" data-n="1">1d6</button><button class="btn primary big" data-a="roll" data-n="2">2d6</button>'+
+    '<button class="btn big" data-a="roll-dex">Test de Dextérité</button></div>'+
+    '<label class="fld"><span class="term">Objectif (facultatif)</span><input class="num" style="width:96px;text-align:center" type="number" inputmode="numeric" min="0" data-f="target" value="'+(S.target===''?'':S.target)+'" placeholder="≥" aria-label="Résultat à atteindre au moins"></label>'+
+    res+chanceBox+
+  '</div>'+
+  '<div class="card"><h2 class="h">Journal des jets</h2>'+log+
+    (S.log.length?'<div class="btnrow"><button class="btn" data-a="log-clear">Effacer le journal</button></div>':'')+
+  '</div>';
+}
+
+/* ---------- Volet Combat ---------- */
+function combatHTML(){
+  if(!S.created)return '<div class="card"><h2 class="h">Combat</h2><p class="empty">Créez d’abord votre personnage dans l’onglet Fiche.</p></div>';
+  var c=S.combat,fr=ui.fresh==='combat';
+  var note=S.mode==='narratif'
+    ?'Mode narratif : jusqu’à 5 adversaires à la fois, vous choisissez directement l’issue du combat. Au-delà, ou si vous préférez jouer, lancez les dés ici.'
+    :'Un groupe d’ennemis compte comme un seul adversaire : un seul combat.';
+  var weapons=S.items.filter(function(i){return i.kind==='arme'});
+  var wsel='<label class="fld"><span class="term">Arme en main</span><select data-f="weapon"><option value="">Mains nues (+0)</option>'+
+    weapons.map(function(w){return '<option value="'+w.id+'"'+(S.weapon===w.id?' selected':'')+'>'+esc(w.name)+' ('+fmtB(w.bonus)+')</option>'}).join('')+'</select></label>';
+  var body='';
+  if(!c.active){
+    body='<div class="grid2">'+
+      '<label class="fld"><span class="term">Adversaire</span><input type="text" data-f="en.name" value="'+esc(c.name)+'" maxlength="40" placeholder="Garde, loup, bandits…"></label>'+
+      '<label class="fld"><span class="term">Points de vie</span><input type="number" inputmode="numeric" min="1" data-f="en.pv" value="'+c.pv+'"></label>'+
+      '<label class="fld"><span class="term">Dextérité</span><input type="number" inputmode="numeric" min="1" max="20" data-f="en.dex" value="'+c.dex+'"></label>'+
+      '<label class="fld"><span class="term">Bonus de dégâts</span><input type="number" inputmode="numeric" data-f="en.bonus" value="'+c.bonus+'"></label>'+
+    '</div>'+
+    '<button class="btn primary big" data-a="en-start"'+(S.pv<=0?' disabled':'')+'>Engager le combat</button>';
+  }else{
+    var er=c.pvMax?c.pv/c.pvMax:0,mr=S.pvMax?S.pv/S.pvMax:0;
+    var over=c.pv<=0||S.pv<=0;
+    var turnYou=c.turn!=='enemy';
+    body='<div class="duel">'+
+      '<div class="side"><span class="term">'+esc(c.name||'Adversaire')+'</span><b>'+c.pv+'/'+c.pvMax+'</b><div class="bar"><i style="width:'+Math.round(clamp(er,0,1)*100)+'%" data-s="'+(er>.5?'g':er>.25?'w':'b')+'"></i></div><span class="cap">Dextérité '+c.dex+' · dégâts '+fmtB(c.bonus)+'</span></div>'+
+      '<div class="side"><span class="term">Vous</span><b>'+S.pv+'/'+S.pvMax+'</b><div class="bar"><i style="width:'+Math.round(clamp(mr,0,1)*100)+'%" data-s="'+(mr>.5?'g':mr>.25?'w':'b')+'"></i></div><span class="cap">Dextérité '+S.dex+' · dégâts '+fmtB(weaponBonus())+'</span></div>'+
+    '</div>';
+    if(c.pv<=0)body+='<p class="verdict ok" style="margin:0">Adversaire vaincu. Vous avez gagné le combat.</p>';
+    else if(S.pv<=0)body+='<p class="verdict ko" style="margin:0">Vos points de vie sont à 0. Suivez les indications du livre.</p>';
+    body+='<div class="btnrow">'+
+      '<button class="btn'+(turnYou?' primary':'')+'" data-a="atk" data-w="you"'+(over?' disabled':'')+'>Mon attaque</button>'+
+      '<button class="btn'+(!turnYou?' primary':'')+'" data-a="atk" data-w="enemy"'+(over?' disabled':'')+'>Attaque adverse</button>'+
+      '<button class="btn" data-a="en-end">Terminer le combat</button></div>';
+    var e0=c.hist[0],luckBox='';
+    if(e0&&e0.who==='you'){
+      var lb='';
+      if(!e0.hit){
+        var lc=e0.tot-e0.dex;
+        lb='<button class="btn" data-a="luck-hit"'+(lc>S.chance?' disabled':'')+'>Toucher quand même (−'+lc+' Chance)</button>';
+      }else{
+        lb='<button class="btn" data-a="luck-dmg" data-d="-1"'+((S.chance<1||e0.dd<=1)?' disabled':'')+'>Dé de dégâts −1 (−1 Chance)</button>'+
+           '<button class="btn" data-a="luck-dmg" data-d="1"'+((S.chance<1||e0.dd>=6)?' disabled':'')+'>Dé de dégâts +1 (−1 Chance)</button>';
+      }
+      luckBox='<div class="chance-box"><span class="term">Chance · '+S.chance+' en réserve</span><div class="btnrow">'+lb+'</div>'+
+        '<p class="small" style="margin:0">À utiliser sur votre dernier jet, avant l’attaque suivante.</p></div>';
+    }
+    if(c.hist.length){
+      body+=luckBox;
+      body+='<ul class="log" tabindex="0" aria-label="Historique du combat">'+c.hist.map(function(e,idx){
+        var you=e.who==='you';
+        var dd=e.dice.map(function(v){return die(v,'sm'+(fr&&idx===0?' fresh':''))}).join('');
+        var raw=e.hit?1+e.dd+e.bonus:0;
+        var out=(e.hit
+          ?'touché : 1 + '+e.dd+(e.bonus?' '+(e.bonus>0?'+':'−')+' '+Math.abs(e.bonus):'')+' = <b>'+e.dmg+' dégât'+(e.dmg>1?'s':'')+'</b>'+(raw<1?' (minimum 1)':'')
+          :'raté')+(e.luck?' · Chance −'+e.luck:'');
+        var after=you?esc(c.name||'Adversaire')+' '+e.enPv+' PV':'vous '+e.myPv+' PV';
+        return '<li><span class="who'+(you?'':' enemy')+'">'+(you?'Vous':esc(c.name||'Adversaire'))+'</span> '+dd+
+          '<span>'+e.tot+(e.hit?' ≤ ':' > ')+e.dex+'</span><span>'+out+'</span><span class="small">('+after+')</span></li>';
+      }).join('')+'</ul>';
+    }
+  }
+  return '<div class="card"><h2 class="h">Combat</h2><p class="small" style="margin:0">'+note+'</p>'+wsel+body+'</div>';
+}
+
+/* ---------- Volet Sac ---------- */
+function sacHTML(){
+  var ls=latestSave();
+  var savedIds=ls?ls.items.map(function(i){return i.id}):[];
+  var sorted=S.items.slice().sort(function(a,b){return (a.kind===b.kind)?0:(a.kind==='arme'?-1:1)});
+  var list=sorted.length?'<ul class="items">'+sorted.map(function(it){
+    var isW=it.kind==='arme',isS=savedIds.indexOf(it.id)>-1;
+    return '<li>'+(isS?'<span class="s" role="img" aria-label="Sauvegardé">s</span>':'<span class="s off" aria-hidden="true"></span>')+
+      '<span class="nm">'+esc(it.name)+'</span>'+
+      (isW?'<span class="tag'+(S.weapon===it.id?' on':'')+'">'+(S.weapon===it.id?'En main · ':'')+fmtB(it.bonus)+' dégâts</span>':'<span class="tag">Objet</span>')+
+      (isW&&S.weapon!==it.id?'<button class="btn" data-a="equip" data-id="'+it.id+'">Prendre</button>':'')+
+      '<button class="btn sq" data-a="item-del" data-id="'+it.id+'" aria-label="Retirer '+esc(it.name)+'">×</button></li>';
+  }).join('')+'</ul>':'<p class="empty">La besace est vide.</p>';
+  var bonusField=ui.form.kind==='arme'
+    ?'<label class="fld"><span class="term">Bonus de dégâts</span><input type="number" inputmode="numeric" data-f="form.bonus" value="'+esc(ui.form.bonus)+'"></label>':'';
+  var form='<div class="grid2">'+
+    '<label class="fld"><span class="term">Nom</span><input type="text" data-f="form.name" value="'+esc(ui.form.name)+'" maxlength="50" placeholder="Épée courte, clé rouillée…"></label>'+
+    '<label class="fld"><span class="term">Type</span><select data-f="form.kind"><option value="arme"'+(ui.form.kind==='arme'?' selected':'')+'>Arme</option><option value="objet"'+(ui.form.kind==='objet'?' selected':'')+'>Objet</option></select></label>'+
+    bonusField+'</div><button class="btn primary" data-a="item-add">Ajouter à la besace</button>';
+
+  var inv='<div class="card"><h2 class="h">Inventaire</h2>'+
+    '<div class="fld"><span class="term">Boulons</span><div class="stepper">'+
+      '<button class="btn sq" data-a="bo" data-d="-10" aria-label="Retirer 10 boulons">−10</button>'+
+      '<button class="btn sq" data-a="bo" data-d="-1" aria-label="Retirer 1 boulon">−1</button>'+
+      '<input class="num" type="number" inputmode="numeric" min="0" data-f="boulons" value="'+S.boulons+'" aria-label="Nombre de boulons">'+
+      '<button class="btn sq" data-a="bo" data-d="1" aria-label="Ajouter 1 boulon">+1</button>'+
+      '<button class="btn sq" data-a="bo" data-d="10" aria-label="Ajouter 10 boulons">+10</button></div></div>'+
+    '<label class="chk"><input type="checkbox" data-f="bourse"'+(S.bourse?' checked':'')+'> Je possède une bourse</label>'+
+    ((S.boulons>0&&!S.bourse)?'<p class="warn-note">Il vous faut une bourse pour stocker des boulons.</p>':'')+
+    list+
+    '<h3 class="step" style="margin-top:6px">Ajouter un objet</h3>'+form+
+  '</div>';
+
+  var slots='';for(var i=0;i<MAX_SAVES;i++)slots+='<span class="slot'+(i<S.saves.length?' used':'')+'"></span>';
+  var sv;
+  if(S.mode==='simplifie'){
+    sv='<p class="small" style="margin:0">Le mode simplifié donne droit à 3 sauvegardes. Chaque sauvegarde note le chapitre et marque d’un « s » les armes et objets du sac. Reprenez toujours depuis la plus récente.</p>'+
+      '<div class="stepper"><div class="slots" role="img" aria-label="'+S.saves.length+' sauvegardes utilisées sur '+MAX_SAVES+'">'+slots+'</div><span class="small">'+S.saves.length+' / '+MAX_SAVES+' utilisées</span></div>'+
+      '<div class="btnrow"><button class="btn primary'+(ui.confirm==='save'?' armed':'')+'" data-a="save-new"'+(S.saves.length>=MAX_SAVES||!S.created?' disabled':'')+'>'+(ui.confirm==='save'?'Confirmer : sauvegarder au chapitre ':'Sauvegarder au chapitre ')+'<span class="js-chap">'+S.chapitre+'</span>'+(ui.confirm==='save'?' ?':'')+'</button>'+
+      '<button class="btn danger'+(ui.confirm==='restore'?' armed':'')+'" data-a="restore"'+(ls?'':' disabled')+'>'+(ui.confirm==='restore'?'Confirmer la reprise ?':'Reprendre la dernière')+'</button></div>'+
+      (S.saves.length?'<ul class="log" tabindex="0" aria-label="Sauvegardes">'+S.saves.slice().reverse().map(function(s,i){
+        return '<li><b>'+(i===0?'Plus récente':'Ancienne')+'</b> chapitre '+s.chapitre+' · '+s.items.length+' objet'+(s.items.length>1?'s':'')+'</li>';
+      }).join('')+'</ul>':'')+
+      (ls?'<p class="small" style="margin:0">À la reprise : chapitre, armes et objets reviennent à la sauvegarde, et les PV remontent au maximum (le livre ne précise pas). Les boulons ne bougent pas.</p>':'');
+  }else{
+    var mo=modeOf(S.mode);
+    sv='<p class="empty">Les sauvegardes existent seulement en mode simplifié. Votre mode : '+(mo?mo.nom.toLowerCase():'—')+'.</p>';
+  }
+  var data='<div class="card"><h2 class="h">Données</h2>'+
+    '<p class="small" style="margin:0">La fiche est enregistrée dans ce navigateur. Exportez-la en fichier .json pour la garder à l’abri ou la reprendre sur un autre appareil. L’import remplace la fiche actuelle.</p>'+
+    '<div class="btnrow"><button class="btn primary" data-a="export">Exporter la fiche (.json)</button>'+
+    '<button class="btn" data-a="import">Importer une fiche…</button></div></div>';
+  return inv+'<div class="card"><h2 class="h">Sauvegardes</h2>'+sv+'</div>'+data;
+}
+
+/* ---------- Rendu général ---------- */
+function focusSig(){
+  var a=document.activeElement;
+  if(!a||a===document.body||!a.closest)return null;
+  var p=a.closest('.panel,#banner');if(!p||!p.id)return null;
+  var at={},n=0;
+  ['a','id','d','f','w','v','n','k'].forEach(function(k){if(a.dataset&&a.dataset[k]!=null){at[k]=a.dataset[k];n++}});
+  return n?{p:p.id,tag:a.tagName.toLowerCase(),at:at}:null;
+}
+function focusBack(sig){
+  if(!sig)return;
+  var root=document.getElementById(sig.p);if(!root)return;
+  var list=root.querySelectorAll(sig.tag+'[data-a],'+sig.tag+'[data-f]');
+  for(var i=0;i<list.length;i++){
+    var el=list[i],ok=true;
+    for(var k in sig.at){if(el.dataset[k]!==sig.at[k]){ok=false;break}}
+    if(ok&&!el.disabled){try{el.focus({preventScroll:true})}catch(e){}return}
+  }
+}
+function render(){
+  var sig=focusSig();
+  updateVitals();renderHeader();
+  $('#banner').innerHTML=bannerHTML();
+  if(ui.loading){
+    $('#p-fiche').innerHTML=loadingHTML();
+    $('#p-des').innerHTML='';$('#p-combat').innerHTML='';$('#p-sac').innerHTML='';
+  }else{
+    $('#p-fiche').innerHTML=ficheHTML();
+    $('#p-des').innerHTML=desHTML();
+    $('#p-combat').innerHTML=combatHTML();
+    $('#p-sac').innerHTML=sacHTML();
+  }
+  applyTab();
+  focusBack(sig);
+  ui.fresh=null;
+}
+function commit(){save();render()}
+
+/* ---------- Règles ---------- */
+function adjustDice(L,want){
+  var diff=want-L.total;
+  L.dice=L.dice.map(function(d){
+    var step=clamp(diff,1-d,6-d);diff-=step;return d+step;
+  });
+  L.total=sum(L.dice);
+}
+function applyChance(want){
+  var L=S.last;if(!L)return;
+  want=clamp(want,L.n,6*L.n);
+  var cost=Math.abs(want-L.total);
+  if(!cost||cost>S.chance)return;
+  var old=L.total;
+  S.chance-=cost;adjustDice(L,want);
+  logAdd('Chance : '+old+' → '+L.total+' (−'+cost+' Chance)');
+  ui.want=L.total;ui.fresh='des';
+  commit();
+}
+function dmgOf(e){return Math.max(1,1+e.dd+e.bonus)}
+function attack(who){
+  var c=S.combat;
+  if(!c.active||c.pv<=0||S.pv<=0)return;
+  var you=who==='you';
+  var dice=rollN(2),tot=sum(dice),dex=you?S.dex:c.dex,hit=tot<=dex;
+  var e={who:who,dice:dice,tot:tot,dex:dex,hit:hit,enBefore:c.pv,luck:0};
+  if(hit){
+    e.dd=d6();e.bonus=you?weaponBonus():c.bonus;e.dmg=dmgOf(e);
+    if(you)c.pv=Math.max(0,c.pv-e.dmg);else S.pv=Math.max(0,S.pv-e.dmg);
+  }
+  e.enPv=c.pv;e.myPv=S.pv;
+  c.hist.unshift(e);if(c.hist.length>14)c.hist.length=14;
+  c.turn=you?'enemy':'you';
+  ui.fresh='combat';
+  announce((you?'Vous':(c.name||'Adversaire'))+' : '+tot+(hit?' ≤ ':' > ')+dex+(hit?', touché, '+e.dmg+' dégât'+(e.dmg>1?'s':''):', raté'));
+  commit();
+}
+/* La Chance ne s'applique qu'à votre propre dernier jet (« vos dés »). */
+function luckHit(){
+  var c=S.combat,e=c.hist[0];
+  if(!c.active||!e||e.who!=='you'||e.hit)return;
+  var cost=e.tot-e.dex;
+  if(cost<1||cost>S.chance)return;
+  var o={dice:e.dice,total:e.tot};adjustDice(o,e.dex);
+  e.dice=o.dice;e.tot=o.total;e.hit=true;e.luck+=cost;S.chance-=cost;
+  e.dd=d6();e.bonus=weaponBonus();e.dmg=dmgOf(e);
+  c.pv=Math.max(0,e.enBefore-e.dmg);e.enPv=c.pv;
+  logAdd('Chance en combat : coup manqué rattrapé (−'+cost+' Chance), '+e.dmg+' dégât'+(e.dmg>1?'s':''));
+  ui.fresh='combat';commit();
+}
+function luckDmg(d){
+  var c=S.combat,e=c.hist[0];
+  if(!c.active||!e||e.who!=='you'||!e.hit||S.chance<1)return;
+  var nd=e.dd+d;if(nd<1||nd>6)return;
+  e.dd=nd;e.luck+=1;S.chance-=1;e.dmg=dmgOf(e);
+  c.pv=Math.max(0,e.enBefore-e.dmg);e.enPv=c.pv;
+  logAdd('Chance en combat : dé de dégâts réglé sur '+nd+' (−1 Chance)');
+  commit();
+}
+
+/* ---------- Actions (clics) ---------- */
+function act(a,el){
+  var D=S.draft,L=S.last;
+  var armed=ui.confirm,CONF={reset:'reset',death:'death',restore:'restore',save:'save-new'};
+  if(armed&&CONF[armed]!==a)ui.confirm=null;
+  switch(a){
+    case 'tab':ui.tab=el.dataset.v;if(armed)render();else applyTab();window.scrollTo({top:0});return;
+    case 'sync':flash('Fiche enregistrée dans ce navigateur. Exportez-la (onglet Sac) pour la garder ailleurs.');return;
+    case 'export':exportJSON();return;
+    case 'import':{var fi=$('#import-file');fi.value='';fi.click();return}
+    case 'vit':{
+      var k=el.dataset.k,d=+el.dataset.d;
+      if(k==='pv')S.pv=clamp(S.pv+d,0,S.pvMax);
+      else if(k==='chance')S.chance=clamp(S.chance+d,0,99);
+      else if(k==='dex')S.dex=clamp(S.dex+d,1,20);
+      else S.boulons=Math.max(0,S.boulons+d);
+      commit();return;
+    }
+    case 'pick-talent':D.talent=el.dataset.id;commit();return;
+    case 'pick-mode':D.mode=el.dataset.id;commit();return;
+    case 'roll-pv':{var r=rollN(2);D.pvDice=r;D.pvMax=sum(r)*4;ui.fresh='fiche-pv';commit();return}
+    case 'roll-chance':{var c1=d6();D.chanceDie=c1;D.chance=c1;ui.fresh='fiche-ch';commit();return}
+    case 'start':{
+      var miss=[];
+      if(!D.talent)miss.push('un talent');
+      if(!(D.pvMax>0))miss.push('les points de vie');
+      if(!(D.chance>0))miss.push('la chance');
+      if(!D.mode)miss.push('un mode de jeu');
+      if(miss.length){flash('Il manque : '+miss.join(', ')+'.');return}
+      if(D.pvMax<8||D.pvMax>48||D.pvMax%4){flash('PV max : 2d6 × 4, donc un multiple de 4 entre 8 et 48.');return}
+      S.name=D.name.trim();S.talent=D.talent;S.mode=D.mode;
+      S.pvMax=D.pvMax;S.pv=D.pvMax;S.chanceInit=D.chance;S.chance=D.chance;S.dex=7;
+      S.chapitre=1;S.created=true;S.log=[];S.last=null;S.saves=[];
+      flash('Personnage créé. Rendez-vous au chapitre 1.');
+      commit();return;
+    }
+    case 'reset':{
+      if(ui.confirm==='reset'){S=blank();ui.confirm=null;ui.want=null;flash('Fiche effacée.');commit()}
+      else{ui.confirm='reset';render()}
+      return;
+    }
+    case 'chap':S.chapitre=Math.max(1,S.chapitre+(+el.dataset.d));commit();return;
+    case 'roll':{
+      var n=+el.dataset.n,dice=rollN(n),t=(S.target===''||S.target==null||!(S.target>0))?null:S.target;
+      S.last={kind:'free',n:n,dice:dice,total:sum(dice),target:t};
+      ui.want=S.last.total;ui.fresh='des';
+      logAdd(n+'d6 : '+(n>1?dice.join(' + ')+' = ':'')+S.last.total+(t?(S.last.total>=t?' (objectif '+t+' atteint)':' (objectif '+t+' manqué)'):''));
+      commit();return;
+    }
+    case 'roll-dex':{
+      var dd=rollN(2),tt=sum(dd);
+      S.last={kind:'dex',n:2,dice:dd,total:tt,limit:S.dex};
+      ui.want=tt;ui.fresh='des';
+      logAdd('Test de Dextérité : '+dd.join(' + ')+' = '+tt+(tt<=S.dex?' ≤ ':' > ')+S.dex+(tt<=S.dex?' (réussi)':' (raté)'));
+      commit();return;
+    }
+    case 'want':{
+      if(!L)return;
+      ui.want=clamp((ui.want==null?L.total:ui.want)+(+el.dataset.d),L.n,6*L.n);
+      render();return;
+    }
+    case 'chance-apply':{if(!L)return;applyChance(ui.want==null?L.total:ui.want);return}
+    case 'chance-to':{if(!L)return;applyChance(+el.dataset.v);return}
+    case 'log-clear':S.log=[];commit();return;
+    case 'en-start':{
+      var c=S.combat;
+      if(!(c.pv>=1)){flash('Indiquez les points de vie de l\u2019adversaire.');return}
+      c.pvMax=c.pv;c.active=true;c.turn='you';c.hist=[];
+      commit();return;
+    }
+    case 'en-end':S.combat.active=false;S.combat.hist=[];S.combat.pv=Math.max(1,S.combat.pvMax);commit();return;
+    case 'atk':attack(el.dataset.w);return;
+    case 'luck-hit':luckHit();return;
+    case 'luck-dmg':luckDmg(+el.dataset.d);return;
+    case 'equip':S.weapon=el.dataset.id;commit();return;
+    case 'bo':S.boulons=Math.max(0,S.boulons+(+el.dataset.d));commit();return;
+    case 'item-add':{
+      var name=ui.form.name.trim();
+      if(!name){flash('Donnez un nom à l’objet.');return}
+      var it={id:uid(),name:name,kind:ui.form.kind,bonus:ui.form.kind==='arme'?(parseInt(ui.form.bonus,10)||0):0};
+      S.items.push(it);
+      if(it.kind==='arme'&&!S.weapon)S.weapon=it.id;
+      ui.form.name='';
+      commit();return;
+    }
+    case 'item-del':{
+      S.items=S.items.filter(function(i){return i.id!==el.dataset.id});
+      if(S.weapon===el.dataset.id)S.weapon=null;
+      commit();return;
+    }
+    case 'save-new':{
+      if(S.mode!=='simplifie'||S.saves.length>=MAX_SAVES)return;
+      if(ui.confirm!=='save'){ui.confirm='save';render();return}
+      ui.confirm=null;
+      S.saves.push({chapitre:S.chapitre,items:JSON.parse(JSON.stringify(S.items)),at:Date.now()});
+      flash('Sauvegarde '+S.saves.length+' sur '+MAX_SAVES+' : chapitre '+S.chapitre+'.');
+      commit();return;
+    }
+    case 'restore':{
+      var ls=latestSave();if(!ls)return;
+      if(ui.confirm!=='restore'){ui.confirm='restore';render();return}
+      S.chapitre=ls.chapitre;S.items=JSON.parse(JSON.stringify(ls.items));
+      if(!S.items.some(function(i){return i.id===S.weapon}))S.weapon=null;
+      S.pv=S.pvMax;S.combat.active=false;S.combat.hist=[];ui.confirm=null;
+      logAdd('Reprise de la sauvegarde : chapitre '+ls.chapitre);
+      flash('Reprise au chapitre '+ls.chapitre+'.');
+      commit();return;
+    }
+    case 'death':{
+      if(ui.confirm!=='death'){ui.confirm='death';render();return}
+      S.items=[];S.weapon=null;S.pv=S.pvMax;S.chapitre=1;S.combat.active=false;S.combat.hist=[];ui.confirm=null;
+      logAdd('Mort : armes et équipement perdus, retour au chapitre 1');
+      flash('Armes et équipement perdus. Reprenez au chapitre 1.');
+      commit();return;
+    }
+  }
+}
+
+/* ---------- Champs ---------- */
+function num(v){var x=parseInt(v,10);return isFinite(x)?x:0}
+function clearSlot(el){var s=el.closest('.stat-row');if(s){var sl=s.querySelector('.dice-slot');if(sl)sl.innerHTML=''}}
+var RERENDER={'weapon':1,'bourse':1,'form.kind':1,'fx.talent':1,'fx.mode':1};
+function fieldSet(f,el,ev){
+  var v=el.type==='checkbox'?el.checked:el.value;
+  var persist=true;
+  switch(f){
+    case 'draft.name':S.draft.name=v;break;
+    case 'draft.pvMax':S.draft.pvMax=Math.max(0,num(v));S.draft.pvDice=null;clearSlot(el);break;
+    case 'draft.chance':S.draft.chance=clamp(num(v),0,6);S.draft.chanceDie=null;clearSlot(el);if(ev==='change')el.value=S.draft.chance||'';break;
+    case 'name':S.name=v;break;
+    case 'notes':S.notes=v;break;
+    case 'chapitre':S.chapitre=Math.max(1,num(v)||1);document.querySelectorAll('.js-chap').forEach(function(n){n.textContent=S.chapitre});break;
+    case 'target':S.target=v===''?'':Math.max(0,num(v));break;
+    case 'en.name':S.combat.name=v;break;
+    case 'en.pv':S.combat.pv=Math.max(0,num(v));if(!S.combat.active)S.combat.pvMax=S.combat.pv;break;
+    case 'en.dex':S.combat.dex=clamp(num(v),1,20);break;
+    case 'en.bonus':S.combat.bonus=num(v);break;
+    case 'boulons':S.boulons=Math.max(0,num(v));break;
+    case 'bourse':S.bourse=!!v;break;
+    case 'weapon':S.weapon=v||null;break;
+    case 'form.name':ui.form.name=v;persist=false;break;
+    case 'form.kind':ui.form.kind=v;persist=false;break;
+    case 'form.bonus':ui.form.bonus=v;persist=false;break;
+    case 'fx.talent':S.talent=v;break;
+    case 'fx.mode':S.mode=v;break;
+    case 'fx.pvMax':if(ev!=='change'||v==='')return true;S.pvMax=clamp(num(v),1,99);S.pv=Math.min(S.pv,S.pvMax);el.value=S.pvMax;break;
+    case 'fx.chanceInit':if(ev!=='change'||v==='')return true;S.chanceInit=clamp(num(v),0,99);el.value=S.chanceInit;break;
+    case 'fx.dex':if(ev!=='change'||v==='')return true;S.dex=clamp(num(v),1,20);el.value=S.dex;break;
+    default:return false;
+  }
+  if(persist)save();
+  updateVitals();
+  return true;
+}
+
+document.addEventListener('click',function(e){
+  var b=e.target.closest('[data-a]');
+  if(!b||b.disabled)return;
+  act(b.dataset.a,b);
+});
+document.addEventListener('input',function(e){
+  var f=e.target.dataset&&e.target.dataset.f;
+  if(f)fieldSet(f,e.target,'input');
+});
+document.addEventListener('change',function(e){
+  var f=e.target.dataset&&e.target.dataset.f;
+  if(!f)return;
+  fieldSet(f,e.target,'change');
+  if(RERENDER[f])render();else renderHeader();
+});
+document.addEventListener('toggle',function(e){
+  if(e.target&&e.target.id==='fix')ui.fixOpen=e.target.open;
+},true);
+
+/* ---------- Démarrage ---------- */
+render();
+setStatus();
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')flush()});
+window.addEventListener('pagehide',flush);
+$('#import-file').addEventListener('change',function(e){importFile(e.target.files&&e.target.files[0])});
+if(ui.loading){ui.loading=false;render()}
+})();
+</script>
+
+</body></html>

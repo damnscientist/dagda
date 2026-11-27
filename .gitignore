@@ -1,0 +1,4 @@
+# Fiches exportées (données personnelles de partie)
+dagda-*.json
+# Réglages locaux de Claude Code
+.claude/
