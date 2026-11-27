@@ -2,7 +2,7 @@
 
 Feuille de personnage interactive pour [*La Saga de Dagda*](https://www.lasagadedagda.fr/), la série de livres dont vous êtes le héros : création du personnage, constantes (PV, Chance, Dextérité, Boulons), lancers de dés avec dépense de Chance, combats, sac et sauvegardes.
 
-**👉 Utiliser la feuille en ligne : <https://damnscientist.github.io/Dagda/>** (installable sur téléphone, fonctionne hors ligne).
+**👉 Utiliser la feuille en ligne : <https://damnscientist.github.io/dagda/>** (installable sur téléphone, fonctionne hors ligne).
 
 C'est un site statique d'un seul fichier, sans dépendance externe : les polices sont dans `fonts/`.
 
